@@ -166,13 +166,6 @@ DRIVE_MEDIA_HISTORY = _bool("DRIVE_MEDIA_HISTORY", True)  # mavjud chatlardagi e
 # --- Kuzatuv: tahrir ---
 EDIT_ALERTS = _bool("EDIT_ALERTS", True)              # suhbatdosh xabarini tahrirlasa — ogohlantirish
 
-# --- 🔔 Eslatmalar: raqam Telegram'da paydo bo'lsa / odam online bo'lsa — xabar (watchers.py) ---
-WATCH_ENABLED = _bool("WATCH_ENABLED", True)
-WATCH_PHONE_MINUTES = max(5, _int("WATCH_PHONE_MINUTES", 15))      # raqam har shuncha daqiqada tekshiriladi
-WATCH_ONLINE_SECONDS = max(30, _int("WATCH_ONLINE_SECONDS", 60))   # online holat zaxira tekshiruvi
-WATCH_ONLINE_COOLDOWN_MINUTES = max(1, _int("WATCH_ONLINE_COOLDOWN_MINUTES", 10))  # «har safar» oralig'i
-WATCH_COUNTRY_CODE = _str("WATCH_COUNTRY_CODE", "998")  # 9 xonali raqamga qo'shiladi: 90 123 45 67
-
 # --- 📸 Instagram (instagram.py, botda /ig): bir martalik media, avtojavob, chat arxivi ---
 INSTAGRAM_ENABLED = _bool("INSTAGRAM_ENABLED", True)
 IG_POLL_SECONDS = max(15, _int("IG_POLL_SECONDS", 30))   # Direct shuncha soniyada bir tekshiriladi

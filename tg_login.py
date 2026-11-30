@@ -40,8 +40,8 @@ def has_terminal() -> bool:
 def normalize_phone(text: str) -> str | None:
     """«+998 90 123-45-67», «998901234567», «90 123 45 67» -> «+998901234567»."""
     digits = re.sub(r"\D", "", text or "")
-    if len(digits) == 9 and config.WATCH_COUNTRY_CODE:
-        digits = config.WATCH_COUNTRY_CODE + digits
+    if len(digits) == 9:            # O'zbekiston raqami mamlakat kodisiz yozilgan
+        digits = "998" + digits
     return f"+{digits}" if 10 <= len(digits) <= 15 else None
 
 

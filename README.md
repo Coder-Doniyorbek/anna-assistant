@@ -27,7 +27,6 @@ Ma'lumotlar **MongoDB Atlas**da saqlanadi.
 | `finder.py` | Chatlardan aqlli qidirish: «Ali yuborgan manzilni top», «wifi parolini qidir» — matn, username, raqam, havola, rasm, fayl, lokatsiya (ism aytilmasa — barcha chatlardan) |
 | `archive.py` | Chat arxivi: barcha shaxsiy chatlar (istisnodagilar ham) saqlanadi; suhbatdosh xabar yoki butun chatni o'chirsa — bot xabar beradi va yozishmani **HTML fayl** qilib yuboradi (botda «🗂 Chat arxivi» tugmasi yoki /arxiv) |
 | `gdrive.py`, `drive_auth.py` | Chat arxivini Google Drive papkasiga HTML qilib yuklash (har chatga bitta fayl, o'zgarganda yangilanadi). Bir martalik sozlash: `python drive_auth.py` — `.env.example` dagi Google bo'limiga qarang |
-| `watchers.py` | 🔔 Eslatmalar: «95 446 68 86 raqami tg ga qo'shilsa xabar ber», «@ali online bo'lsa xabar ber» — hodisa ro'y berganda bot xabar beradi; panelda «➕ Yangi eslatma» tugmasi va Telegram cheklovi holati ko'rinadi |
 | `instagram.py` | 📸 Instagram (`/ig`): bir marta ko'riladigan rasm/videolarni ochmasdan saqlash, Direct'ga avtojavob, yozishmalar arxivi (eski tarix bilan) va Google Drive'ga HTML nusxasi, qaytarib olingan (unsend) xabarlar, chatni botda o'qish |
 | `youtube.py` | ▶️ YouTube'dan yuklash: havola tashlansa — kartochka va sifat tanlash (144p…4K video, MP3/M4A audio), jonli animatsiyali ko'rsatkich bilan |
 | `groups.py` | 👥 Guruhlar (`/guruhlar`): akkauntingizdagi guruhlar ro'yxati — yoqilgan guruhga kelgan xabarlar (matn, rasm, video, ovozli, fayl) botga nusxalanadi |
@@ -330,41 +329,6 @@ Xulosa xabariga *reply* qilsangiz yoki «✍️ Javob berish» bosilgan bo'lsa �
 `FINANCE_WEEK_DAY` kuni (standart yakshanba) — haftalik, oyning oxirgi kuni — oylik. Bugun hech narsa
 yozilmagan bo'lsa — eslatma keladi. O'chirish: `FINANCE_ENABLED=false`.
 
-## 6.2. 🔔 Eslatmalar (raqam Telegram'ga qo'shilsa / odam online bo'lsa)
-
-Nazorat botiga oddiy yozing yoki **ovozli** ayting — hodisa haqiqatan ro'y berganda bot xabar beradi:
-
-| Siz yozasiz / aytasiz | Nima bo'ladi |
-|---|---|
-| `95 446 68 86 raqami tg ga qo'shilsa / akkaunt ochsa / yashirindan chiqarsa menga xabar ber` | Har 15 daqiqada tekshiriladi. Raqam Telegram'da topilsa (yangi akkaunt ochsa yoki «Raqamim orqali kim topa oladi» maxfiyligini ochsa) — xabar: ismi, username, ID va «💬 Lichkaga o'tish» tugmasi |
-| `@username online bo'lsa xabar ber`, `Vali onlayn bo'lsa ayt`, `id 123456789 online bo'lsa xabar ber` | U online bo'lganda **bir marta** xabar keladi |
-| `Ali har safar online bo'lganda xabar ber` | **Har gal** online bo'lganda (orada kamida 10 daqiqa) |
-| `95 446 68 86 raqami online bo'lsa xabar ber` | Raqam egasi topiladi va uning online holati kuzatiladi |
-| Bildirishnomaga *reply*: `shu user online bo'lsa menga xabar ber` | O'sha odamga eslatma qo'yiladi (matn unga yuborilmaydi) |
-
-- **🔔 Eslatmalar** tugmasi yoki `/eslatma` — ro'yxat va 🗑 bilan o'chirish. Tez qo'yish: `/eslatma @username`,
-  `/eslatma 954466886` (raqam — Telegram'da paydo bo'lishi), `/eslatma Ali har safar`.
-- Raqam Telegram'ning `contacts.resolvePhone` usuli bilan tekshiriladi — **kontaktlaringizga qo'shilmaydi**,
-  u odamga hech narsa ko'rinmaydi. O'zbekiston raqamini 9 xonali (`95 446 68 86`) yoki `+998` bilan yozing;
-  boshqa davlat raqami `+` bilan to'liq yoziladi.
-- Online holat real vaqtda (Telegram yuboradigan yangilanish) va zaxira sifatida har 60 soniyada tekshiriladi.
-  Agar odam «So'nggi faollik»ni sizdan yashirgan bo'lsa (yoki siz o'zingiznikini yashirgan bo'lsangiz), Telegram
-  online holatini ko'rsatmaydi — eslatma qo'yilayotganda bot buni aytadi.
-- Odam eslatma qo'yilgan paytda allaqachon online bo'lsa — keyingi safar online bo'lganda xabar keladi.
-- **➕ Yangi eslatma** tugmasi: bosib, raqam yoki `@username` yozsangiz — eslatma qo'yiladi.
-- Botga **faqat raqam** yoki **faqat `@username`** yozsangiz ham bot «Buni eslatma deb tushundim, qo'yaymi?»
-  deb so'raydi (oldin bunday matn «Kimga javob yozmoqchisiz?» degan foydasiz javob olardi).
-- Telegram raqam tekshiruvini (`contacts.resolvePhone`) qattiq cheklaydi. Cheklov kelsa, ro'yxatda «Telegram raqam tekshiruvini vaqtincha cheklab qo'ydi — N soatdan keyin davom etadi» deb ko'rsatiladi. Bu dasturdagi xato emas: kutish vaqti bazada saqlanadi, shuning uchun qayta ishga tushganda ham cheklov qaytadan boshlanmaydi.
-- Eslatmalar MongoDB'da saqlanadi — qayta ishga tushganda ham davom etadi.
-
-| Sozlama | Standart | Izoh |
-|---|---|---|
-| `WATCH_ENABLED` | `true` | Eslatmalarni o'chirish: `false` |
-| `WATCH_PHONE_MINUTES` | `15` | Raqam tekshiruvi oralig'i (min. 5) |
-| `WATCH_ONLINE_SECONDS` | `60` | Online holat zaxira tekshiruvi (min. 30) |
-| `WATCH_ONLINE_COOLDOWN_MINUTES` | `10` | «Har safar» rejimida xabarlar orasidagi eng kam vaqt |
-| `WATCH_COUNTRY_CODE` | `998` | 9 xonali raqamga qo'shiladigan kod |
-
 ## 6.3. 📸 Instagram (bir martalik media, avtojavob, chat arxivi)
 
 Instagram akkauntingiz nazorat botiga ulanadi va botdan boshqariladi: **📸 Instagram** tugmasi yoki `/ig`.
@@ -547,7 +511,7 @@ Keyin ham: **⚙️ Boshqaruv → 📱 2-akkaunt sozlamalari** (yoki `/tglogin2`
 «1️⃣ … / 2️⃣ …». 2-akkaunt kanallari ham arxivlanadi (media o'sha akkauntdan yuklanadi), qidiruv o'sha akkaunt
 chatlaridan qiladi.
 
-Faqat asosiy akkauntda: shaxsiy chatlar arxivi, eslatmalar.
+Faqat asosiy akkauntda: shaxsiy chatlar arxivi.
 
 > Bitta odam ikkala akkauntingizga yozsa, AI suhbat tarixi, istisno va «AI jim» holati ular uchun umumiy.
 
@@ -605,6 +569,10 @@ Muhim nuqtalar:
   - `/tglogin` — qaysi akkaunt ulanganini ko'rsatadi; `/tglogout` — akkauntdan chiqadi (boshqa akkaunt ulash
     uchun): Anna qayta ishga tushadi va yangi login so'raydi.
   - Xohlasangiz eski usul ham ishlaydi: kompyuterda `python export_session.py` → chiqqan matn → `SESSION_STRING`.
+- **▶️ YouTube serverda:** ffmpeg va Deno `requirements.txt` orqali o'zi o'rnatiladi (`imageio-ffmpeg`, `deno`).
+  YouTube server IP'sini tez-tez «bot emasligingizni tasdiqlang» deb to'xtatadi — buning uchun cookie kerak:
+  Render → servis → **Environment → Secret Files → Add Secret File**, nomi `cookies.txt`, ichiga kompyuterdagi
+  `cookies.txt` matnini to'liq qo'ying. Bot uni `/etc/secrets/cookies.txt` dan o'zi topadi (`YT_COOKIES` shart emas).
 - **MongoDB Atlas → Network Access** da `0.0.0.0/0` ruxsat etilgan bo'lsin (Render IP'si o'zgarib turadi).
 - Environment o'zgaruvchisini saqlaganingizda Render servisni **qayta ishga tushiradi** — logda ketma-ket
   `Instance restarted` ko'rinsa, odatda sababi shu (xato emas).

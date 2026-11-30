@@ -24,7 +24,7 @@ def test_help_is_long_but_fits_in_parts():
         assert control_bot._tags_balanced(p), p[:120]
     joined = "\n\n".join(parts)
     assert joined.replace("\n", "") == control_bot.HELP.replace("\n", "")   # hech narsa yo'qolmadi
-    for cmd in ("/auto", "/ig", "/guruhlar", "/eslatma", "/fin", "/arxiv"):
+    for cmd in ("/auto", "/ig", "/guruhlar", "/fin", "/arxiv"):
         assert cmd in joined
 
 
@@ -165,25 +165,3 @@ def test_instagram_unsent_alert_splits(monkeypatch):
     assert all(control_bot.tg_len(t) <= LIMIT for t, _ in sent)
     assert all(kw.get("buttons") is None for _, kw in sent[:-1])
     assert sent[-1][1]["buttons"] and control_bot._ig_notif_map == {7: "t1"}
-
-
-def test_long_watch_alert_splits(monkeypatch):
-    """60 qatorli ro'yxat ham sig'adi (tugmalar oxirgi bo'lakda)."""
-    sent = []
-
-    class Msg:
-        id = 9
-
-    class Bot:
-        async def send_message(self, chat, text, **kw):
-            sent.append((text, kw))
-            return Msg()
-
-    monkeypatch.setattr(control_bot.ctx, "bot", Bot(), raising=False)
-    monkeypatch.setattr(control_bot.ctx, "owner_id", 1, raising=False)
-    monkeypatch.setattr(control_bot, "_notif_map", {})
-    long_list = "👀 <b>Ro'yxat</b>\n\n" + "\n".join(
-        f"{i}. <b>Juda Uzun Ism Familiya {i}</b> @username{i} · <code>12345678{i}</code>" for i in range(60))
-    run(control_bot.watch_alert(long_list, [[("💬 Lichka", "wch:dm:42")]]))
-    assert len(sent) >= 1 and all(control_bot.tg_len(t) <= LIMIT for t, _ in sent)
-    assert sent[-1][1].get("buttons") and control_bot._notif_map == {9: 42}

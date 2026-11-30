@@ -196,16 +196,54 @@ _cache: dict[str, Video] = {}
 
 
 def ffmpeg_path() -> str:
-    return shutil.which("ffmpeg") or ""
+    """Tizimdagi ffmpeg; bo'lmasa (masalan Render serverida) — pip'dagi imageio-ffmpeg ichidagi tayyor ffmpeg."""
+    if found := shutil.which("ffmpeg"):
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return ""
 
 
 def _js_runtimes() -> dict:
-    """YouTube'ning JS tekshiruvi uchun: yt-dlp standart holda faqat Deno'ni qidiradi — Node.js ham qo'shamiz."""
+    """YouTube'ning JS tekshiruvi uchun: yt-dlp standart holda faqat Deno'ni qidiradi — Node.js ham qo'shamiz.
+    Deno PATH'da bo'lmasa — pip'dagi «deno» paketi (Render serverida shunisi ishlaydi)."""
     out = {}
     for name in ("deno", "node", "bun"):
-        if shutil.which(name):
-            out[name] = {}
+        path = shutil.which(name)
+        if not path and name == "deno":
+            try:
+                import deno
+                path = deno.find_deno_bin()
+            except Exception:
+                path = None
+        if path:
+            out[name] = {"path": path}
     return out
+
+
+# Render → Environment → Secret Files ga «cookies.txt» yuklansa, shu yerda paydo bo'ladi
+SECRET_COOKIES = "/etc/secrets/cookies.txt"
+
+
+def cookie_file() -> str:
+    """YouTube cookie fayli: YT_COOKIES, bo'lmasa Render Secret File yoki loyiha papkasidagi cookies.txt.
+    yt-dlp cookie'larni yangilab faylga qayta yozadi — Render'dagi fayl faqat o'qiladi, shuning uchun nusxasi
+    vaqtinchalik papkaga olinadi."""
+    cands = [config.YT_COOKIES] if config.YT_COOKIES else [SECRET_COOKIES, str(config.BASE_DIR / "cookies.txt")]
+    src = next((p for p in cands if p and os.path.isfile(p)), "")
+    if not src:
+        return ""
+    if os.access(src, os.W_OK) and not src.startswith("/etc/secrets/"):
+        return src
+    dst = os.path.join(tempfile.gettempdir(), "anna_yt_cookies.txt")
+    try:
+        if not os.path.isfile(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
+            shutil.copyfile(src, dst)       # yangi fayl yuklangan bo'lsa — qaytadan olinadi
+        return dst
+    except OSError:
+        return src
 
 
 def _base_opts() -> dict:
@@ -217,9 +255,9 @@ def _base_opts() -> dict:
     if runtimes := _js_runtimes():
         opts["js_runtimes"] = runtimes
     if ff := ffmpeg_path():
-        opts["ffmpeg_location"] = os.path.dirname(ff)
-    if config.YT_COOKIES and os.path.isfile(config.YT_COOKIES):
-        opts["cookiefile"] = config.YT_COOKIES
+        opts["ffmpeg_location"] = ff        # faylning o'zi: imageio-ffmpeg'dagi nom «ffmpeg-linux-...» bo'ladi
+    if cookies := cookie_file():
+        opts["cookiefile"] = cookies
     if config.YT_PROXY:
         opts["proxy"] = config.YT_PROXY
     return opts

@@ -20,3 +20,6 @@ venv/
 
 # Testlar
 .pytest_cache/
+
+# YouTube cookie fayli (Google akkauntingizga kirish beradi!)
+cookies*.txt

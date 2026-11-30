@@ -350,21 +350,6 @@ def test_settings_keys_per_account():
         assert storage._sid("mode") == "mode2" and storage._sid("owner_active") == "owner_active2"
 
 
-def test_watch_alert_from_second_account_is_marked(monkeypatch):
-    import storage
-    import watchers
-    got = []
-
-    async def alert(text, buttons=None):
-        got.append((text, buttons))
-
-    monkeypatch.setattr(watchers, "_alert", alert)
-    with storage.use_slot(2):
-        run(watchers._send("🔔 Eslatma!", [[("🛑 To'xtatish", "wch:del:abc")]]))
-    text, buttons = got[0]
-    assert text.startswith("📱 <b>2-akkaunt</b>") and buttons == [[("🛑 To'xtatish", "wch2:del:abc")]]
-
-
 def test_reports_sent_for_each_account(monkeypatch):
     import report
     import storage

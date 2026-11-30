@@ -23,7 +23,6 @@ import storage
 import tg_login
 import userbot
 import voicelab
-import watchers
 import weekly
 from bio_updater import BioUpdater, validate_settings
 from presence import keep_online
@@ -178,8 +177,6 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
     userbot.setup(user, me_id=me.id)
     # o'chirilgan / tahrirlangan yozishmalar
     archive.setup(user, me.id, control_bot.deleted_alert, control_bot.edited_alert)
-    if config.WATCH_ENABLED:  # 🔔 eslatmalar: raqam Telegram'da paydo bo'lsa / odam online bo'lsa
-        watchers.setup(user, control_bot.watch_alert)
     # 📸 Instagram: bir martalik media, avtojavob, arxiv
     instagram.setup(control_bot.alert, control_bot.send_ig_media, control_bot.ig_notify)
     # 👥 tanlangan guruhlarga kelgan xabarlar botga nusxalanadi (/guruhlar)
@@ -224,7 +221,6 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
     else:
         log.info("Google Drive arxivi o'chiq - .env da yo'q: %s", ", ".join(gdrive.missing()))
     background += [
-        *([supervise("Eslatmalar", watchers.run(user))] if config.WATCH_ENABLED else []),
         *([supervise("Instagram", instagram.run()),
            supervise("Instagram arxivi", instagram.backfill_loop(control_bot.alert)),
            supervise("Instagram media", instagram.media_loop()),

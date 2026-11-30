@@ -9,7 +9,6 @@ import gdrive
 import instagram
 import runtime
 import storage
-import watchers
 from conftest import run
 from test_instagram import NEW, FakeCl, FakeIgStorage, STARTED, connect
 
@@ -254,42 +253,13 @@ class Ev:
         return self
 
 
-def test_plain_number_offers_reminder(monkeypatch):
-    monkeypatch.setattr(control_bot, "_watch_pending", {})
-    ev = Ev("+998 99 250 20 11")
-    run(control_bot._dont_understand(ev))
-    text, kw = ev.sent[0]
-    assert "eslatma deb tushundim" in text and "Telegram'da paydo bo'lsa" in text
-    datas = [getattr(b, "data", None) or b.type.data for row in kw["buttons"] for b in row]
-    assert b"wch:ok:7" in datas and b"wch:no" in datas
-    assert control_bot._watch_pending["7"] == "+998 99 250 20 11"
-
-
-def test_plain_username_offers_reminder(monkeypatch):
-    monkeypatch.setattr(control_bot, "_watch_pending", {})
-    ev = Ev("@alijon")
-    run(control_bot._dont_understand(ev))
-    assert "eslatma deb tushundim" in ev.sent[0][0] and "online bo'lsa" in ev.sent[0][0]
-
-
-def test_plain_other_text_lists_abilities(monkeypatch):
-    monkeypatch.setattr(control_bot, "_watch_pending", {})
+def test_plain_text_lists_abilities():
     ev = Ev("qanday ketyapti")
     run(control_bot._dont_understand(ev))
     text = ev.sent[0][0]
-    assert "Tushunmadim" in text
-    for word in ("Eslatma", "Instagram'dan yuklash", "Qidirish", "Buxgalter", "Javob yozish"):
+    assert "Tushunmadim" in text and "Eslatma" not in text
+    for word in ("YouTube'dan yuklash", "Instagram'dan yuklash", "Qidirish", "Buxgalter", "Javob yozish"):
         assert word in text
-    assert control_bot._watch_pending == {}
-
-
-def test_describe_request_texts():
-    phone = watchers.Request("phone", phone="998954466886", number="954466886")
-    assert "+998 95 446 68 86" in watchers.describe_request(phone)
-    once = watchers.Request("online", user_ref="@ali")
-    assert "bir marta" in watchers.describe_request(once) and "@ali" in watchers.describe_request(once)
-    every = watchers.Request("online", repeat=True, user_ref="@ali")
-    assert "har safar" in watchers.describe_request(every)
 
 
 def test_help_and_commands_mention_link_download():
@@ -304,7 +274,7 @@ def test_help_and_commands_mention_link_download():
     ("  @ali.v  ", False),              # nuqta — username'da bo'lmaydi
     ("nonga 25 ming ishlatdim", False),
     ("Alidan 200 ming oldim", False),
-    ("95 446 68 86 raqami tg ga qo'shilsa xabar ber", False),   # to'liq gap — watchers.parse ushlaydi
+    ("95 446 68 86 raqami tg ga qo'shilsa xabar ber", False),   # to'liq gap
     ("salom", False),
     ("25000", False),                   # 5 xonali — telefon emas
 ])

@@ -34,7 +34,6 @@ import saver
 import storage
 import tg_login
 import voicelab
-import watchers
 import weekly
 import youtube
 from config import OWNER_TAKEOVER_MINUTES
@@ -74,13 +73,6 @@ HELP = (
     "/xulosa &lt;ism&gt; — yozishmaning AI xulosasi va ochiq qolgan masalalar\n"
     "Har yakshanba — haftalik chat hisoboti, har kuni — bazaning Drive'ga zaxirasi. "
     "Sozlash: 🗂 Chat arxivi → ⚙️ Kuzatuv sozlamalari\n\n"
-    "<b>🔔 Eslatmalar</b>\n"
-    "Botga oddiy yozing yoki ayting — hodisa haqiqatan ro'y berganda xabar beraman:\n"
-    "• «95 446 68 86 raqami tg ga qo'shilsa / akkaunt ochsa / yashirindan chiqarsa xabar ber»\n"
-    "• «@ali online bo'lsa xabar ber», «Vali onlayn bo'lsa ayt»\n"
-    "• «Ali har safar online bo'lganda xabar ber» — har gal (aks holda bir marta)\n"
-    "Bildirishnomaga reply qilib «shu user online bo'lsa menga xabar ber» deyish ham mumkin.\n"
-    "/eslatma — ro'yxat va o'chirish; /eslatma @user yoki /eslatma raqam — tez qo'yish\n\n"
     "<b>📸 Instagram</b>\n"
     "/ig — Instagram paneli: 🔥 bir marta ko'riladigan rasm/videolarni saqlash, 🤖 avtojavob (yoqish/o'chirish), "
     "🗂 chat arxivi (qaytarib olingan xabarlar bilan), 📥 Direct xabarlari botga\n"
@@ -139,17 +131,16 @@ MENU_FIN = "💰 Moliya"
 MENU_FIND = "🔎 Qidirish"
 MENU_REPORT = "📈 Hisobot"
 MENU_HELP = "❓ Yordam"
-MENU_WATCH = "🔔 Eslatmalar"
 MENU_IG = "📸 Instagram"
 MENU_GROUPS = "👥 Guruhlar"
 MENU_CHANNELS = "📢 Kanallar"
 MENU_TEXTS = {MENU_PANEL, MENU_ARCHIVE, MENU_FIN, MENU_FIND, MENU_REPORT, MENU_HELP,
-              MENU_WATCH, MENU_IG, MENU_GROUPS, MENU_CHANNELS}
+              MENU_IG, MENU_GROUPS, MENU_CHANNELS}
 
 
 def main_keyboard() -> list:
     return [
-        [Button.text(MENU_PANEL, resize=True, persistent=True), Button.text(MENU_WATCH)],
+        [Button.text(MENU_PANEL, resize=True, persistent=True)],
         [Button.text(MENU_ARCHIVE), Button.text(MENU_FIN)],
         [Button.text(MENU_FIND), Button.text(MENU_REPORT), Button.text(MENU_HELP)],
         [Button.text(MENU_IG), Button.text(MENU_GROUPS), Button.text(MENU_CHANNELS)],
@@ -178,8 +169,6 @@ _awaiting_reply: dict[str, int] = {}
 _find_pending: dict[str, tuple] = {}
 _find_saved: dict[str, list[tuple[int, int]]] = {}
 _find_seq = itertools.count(1)
-# «Buni eslatma deb tushundim» tasdiqlashi: xabar id -> egasining matni
-_watch_pending: dict[str, str] = {}
 # Instagram bildirishnomasi id -> Instagram chat (thread) id — reply qilib yozilsa javob Instagram'ga ketadi
 _ig_notif_map: dict[int, str] = {}
 # «📥 Yuklab olish» tugmasi: kalit -> ulashilgan post/reels havolasi (callback data 64 bayt bilan cheklangan)
@@ -498,9 +487,7 @@ def allowed_panel() -> tuple[str, list]:
 
 # ---------- «Qaysi akkaunt uchun?» ----------
 PICK_TITLES = {"panel": "⚙️ Boshqaruv", "chn": "📢 Kanallar arxivi", "find": "🔎 Qidirish",
-               "grp": "👥 Guruhlar", "arc": "🗂 Chat arxivi", "watch": "🔔 Eslatmalar",
-               "report": "📈 Hisobot"}
-_watch_view: dict[int, int] = {}   # kim qaysi akkaunt eslatmalarini ko'ryapti
+               "grp": "👥 Guruhlar", "arc": "🗂 Chat arxivi", "report": "📈 Hisobot"}
 _find_slot = 1   # oxirgi qidiruv qaysi akkauntdan (natija tugmalari ham shu akkauntdan ishlaydi)
 _arc_view: dict[int, int] = {}   # kim qaysi akkaunt arxivini ko'ryapti (oddiy «arc:» tugmalari uchun)
 
@@ -558,7 +545,7 @@ def acc_panel(slot: int = 2, first_time: bool = False) -> tuple[str, list]:
         rows.append([Button.inline(("✅ " if on else "▫️ ") + label, f"acc:t:{slot}:{key}".encode())])
     if config.DRY_RUN and runtime.get(f"acc{slot}_bio"):
         lines += ["", "ℹ️ DRY_RUN=true — bio Telegram'da o'zgarmaydi (faqat logda)."]
-    lines += ["", "Boshqa hamma bo'lim ham (🗂 Arxiv, 🔎 Qidirish, 🔔 Eslatmalar, 👥 Guruhlar, 📢 Kanallar, "
+    lines += ["", "Boshqa hamma bo'lim ham (🗂 Arxiv, 🔎 Qidirish, 👥 Guruhlar, 📢 Kanallar, "
               "📈 Hisobot) shu akkaunt uchun ishlaydi — bosganda «qaysi akkaunt?» deb so'raladi."]
     rows.append([Button.inline("⚙️ To'liq boshqaruv paneli", f"pick:panel:{slot}".encode())])
     rows.append([Button.inline("✔️ Tayyor", f"acc:done:{slot}".encode()),
@@ -591,7 +578,7 @@ async def _acc_stop(slot: int) -> None:
             await upd.restore()
         except Exception as e:
             log.warning("%d-akkaunt asl bio'si qaytarilmadi (%s)", slot, type(e).__name__)
-    for key in ("online", "bio", "watch"):
+    for key in ("online", "bio"):
         t = tasks.get(key)
         if t and not t.done():
             t.cancel()
@@ -642,9 +629,6 @@ async def connect_second(client, slot: int = 2) -> str | None:
     groups.setup(client, group_clone_text, send_media, slot=slot)
     archive.setup_channels(client, slot)   # 📢 2-akkaunt kanallari ham arxivlanadi (belgilanganlari)
     archive.setup_account(client, me.id, slot)   # 🗂 shaxsiy chatlar va yoqilgan guruhlar — o'z arxivi
-    if config.WATCH_ENABLED:   # 🔔 eslatmalar — o'z ro'yxati («watches2»), shu akkaunt orqali tekshiriladi
-        watchers.setup(client, watch_alert, slot)
-        _acc_tasks.setdefault(slot, {})["watch"] = asyncio.create_task(watchers.run(client, slot))
     with storage.use_slot(slot):   # eski «kotiba o'chiq» sozlamasi -> 2-akkaunt rejimi
         if not await storage.has_mode():
             await storage.set_mode("on" if runtime.get(f"acc{slot}_autoreply") else "off")
@@ -837,43 +821,6 @@ async def call_owner(chat_id: int, name: str, username: str | None, text: str, s
 def _inline(rows: list | None) -> list | None:
     """[[(matn, data), ...], ...] -> Telethon inline tugmalari."""
     return [[Button.inline(t, d.encode()) for t, d in row] for row in rows] if rows else None
-
-
-@_broadcast
-async def watch_alert(text: str, buttons: list | None = None) -> None:
-    """🔔 Eslatma bajarildi (watchers.py) — egasiga tugmalar bilan xabar."""
-    parts = split_message(text)
-    try:
-        for part in parts[:-1]:   # uzun ro'yxat (masalan storis ko'ruvchilari) bo'laklab yuboriladi
-            await ctx.bot.send_message(ctx.owner_id, part, parse_mode="html")
-        msg = await ctx.bot.send_message(ctx.owner_id, parts[-1], parse_mode="html",
-                                         buttons=_inline(buttons))
-    except Exception:
-        log.exception("Eslatma xabari botga yuborilmadi")
-        return
-    # boshqa bildirishnomalar kabi: reply qilib yozilsa — o'sha odamga ketadi (yoki unga yangi eslatma)
-    uid = next((d.split(":")[2] for row in buttons or [] for _, d in row if d.startswith("wch:dm:")), None)
-    if uid and uid.isdigit():
-        _notif_map[msg.id] = int(uid)
-
-
-async def _watch_request(event, req: "watchers.Request", note: str = "") -> None:
-    """Egasi aytgan eslatmani qo'yadi va natijani yozadi."""
-    # qaysi akkaunt eslatmasi: tugma ichida — o'shaniki, bo'lmasa oxirgi tanlangan (🔔 Eslatmalar → akkaunt)
-    slot = storage.arc_slot() if storage.arc_slot() != 1 else _watch_view.get(_requester.get(), 1)
-    if slot not in ctx.users:
-        slot = 1
-    try:
-        with storage.use_slot(slot):
-            text, buttons = await watchers.handle(ctx.users.get(slot) or ctx.user, req)
-        if slot != 1:
-            text = _acc_head(slot) + text
-            buttons = [[(t, d.replace("wch:", f"wch{slot}:", 1)) for t, d in row] for row in buttons or []]
-    except Exception as e:
-        log.exception("Eslatma qo'yilmadi")
-        await event.respond(f"❌ Eslatma qo'yilmadi: {type(e).__name__}")
-        return
-    await event.respond(text + note, parse_mode="html", buttons=_inline(buttons), link_preview=False)
 
 
 @_broadcast
@@ -1324,27 +1271,15 @@ async def notify_activity(text: str, link: str | None = None, reply_to: int | No
     await ctx.bot.send_message(ctx.owner_id, parts[-1], parse_mode="html", buttons=buttons, link_preview=False)
 
 
-USER_REF_RE = re.compile(r"(?<![\w@.])@([A-Za-z][A-Za-z0-9_]{3,31})\b|(?<![\w@/])\+?\d[\d \-().]{5,22}\d(?!\w)")
-# Matn faqat telefon raqami yoki @username (boshqa so'zsiz) — bu eslatma, kirim-chiqim emas
+# Matn faqat telefon raqami yoki @username (boshqa so'zsiz) — kirim-chiqim emas (buxgalterga bermaymiz)
 ONLY_REF_RE = re.compile(r"^\s*(?:@[A-Za-z][A-Za-z0-9_]{3,31}|\+?[\d\s\-().]{7,25})\s*$")
 
 
 async def _dont_understand(event) -> None:
-    """Hech bir amalga mos kelmagan matn. Raqam yoki @username bo'lsa — eslatma taklif qilamiz,
-    aks holda nima qilish mumkinligini ko'rsatamiz (oldin faqat «Kimga javob yozmoqchisiz?» chiqardi)."""
-    text = (event.raw_text or "").strip()
-    if USER_REF_RE.search(text) and (req := watchers.parse(text, strict=False)) is not None:
-        _watch_pending[str(event.id)] = text
-        await event.respond(
-            "🤔 Buni eslatma deb tushundim. Qo'yaymi?\n\n" + watchers.describe_request(req),
-            parse_mode="html",
-            buttons=[[Button.inline("🔔 Ha, eslatma qo'y", f"wch:ok:{event.id}".encode()),
-                      Button.inline("❌ Yo'q", b"wch:no")]])
-        return
+    """Hech bir amalga mos kelmagan matn — nima qilish mumkinligini ko'rsatamiz."""
     await event.respond(
         "🤔 Tushunmadim. Men quyidagilarni qila olaman:\n\n"
-        "🔔 <b>Eslatma</b> — «@ali online bo'lsa xabar ber», «95 446 68 86 raqami tg ga qo'shilsa ayt» "
-        "(yoki 🔔 Eslatmalar → ➕ Yangi eslatma)\n"
+        "▶️ <b>YouTube'dan yuklash</b> — video havolasini yuboring, sifatini tanlaysiz\n"
         "📥 <b>Instagram'dan yuklash</b> — post, reels yoki storis havolasini yuboring\n"
         "💾 <b>Telegram'dan saqlash</b> — kanal xabarining havolasini yuboring\n"
         "🔎 <b>Qidirish</b> — «Ali yuborgan manzilni top», «wifi parolini qidir»\n"
@@ -1507,7 +1442,6 @@ BOT_COMMANDS = [
     ("arxiv", "🗂 Chat arxivi: o'chirilgan yozishmani HTML qilib olish"),
     ("deleted", "👻 Akkauntini o'chirganlar — taxminiy ismi bilan"),
     ("xulosa", "🧠 Yozishma xulosasi: /xulosa Ali"),
-    ("eslatma", "🔔 Eslatmalar: raqam tg ga qo'shilsa / odam online bo'lsa"),
     ("ig", "📸 Instagram: bir martalik media, avtojavob, arxiv"),
     ("ruxsat", "🔑 Boshqa odamga botdan foydalanish ruxsati: /ruxsat ID"),
     ("ruxsatlar", "🔑 Ruxsat berilganlar (olib tashlash)"),
@@ -2498,12 +2432,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         elif choice == MENU_REPORT:
             if not await _ask_account(event, "report"):
                 await event.respond(await report.make_report(), parse_mode="html")
-        elif choice == MENU_WATCH and await _ask_account(event, "watch"):
-            pass
-        elif choice == MENU_WATCH:
-            _watch_view[event.sender_id] = 1
-            text, buttons = await watchers.list_view()
-            await event.respond(text, parse_mode="html", buttons=_inline(buttons))
         elif choice == MENU_IG:
             await _send_ig_panel(event)
         elif choice == MENU_GROUPS:
@@ -2542,16 +2470,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
     @_on(events.NewMessage(pattern=r"^/(?:deleted|ochirilganlar)(?:\s+([\s\S]+))?$", func=is_owner))
     async def _deleted_cmd(event):
         await _show_gone(event, event.pattern_match.group(1) or "")
-
-    @_on(events.NewMessage(pattern=r"^/eslatma(?:lar)?(?:@\w+)?(?:\s+([\s\S]+))?$", func=is_owner))
-    async def _eslatma(event):
-        arg = (event.pattern_match.group(1) or "").strip()
-        req = watchers.parse(arg, strict=False) if arg else None
-        if req is None:
-            text, buttons = await watchers.list_view()
-            await event.respond(text, parse_mode="html", buttons=_inline(buttons))
-            return
-        await _watch_request(event, req)
 
     # ---------- 📸 Instagram ----------
     @_on(events.NewMessage(pattern=r"^/ig(?:@\w+)?$", func=is_owner))
@@ -2806,11 +2724,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             await _send_channels_panel(event, slot=slot)
         elif feature == "grp":
             await _send_groups_panel(event, slot=slot)
-        elif feature == "watch":
-            _watch_view[event.sender_id] = slot
-            with storage.use_slot(slot):
-                text, buttons = await watchers.list_view()
-            await event.respond(_acc_head(slot) + text, parse_mode="html", buttons=_inline(buttons))
         elif feature == "report":
             with storage.use_slot(slot):
                 text = await report.make_report()
@@ -2862,73 +2775,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             await event.answer("⏳ Tayyorlanmoqda...")
             with storage.use_slot(slot):                 # guruh — shu akkaunt arxivida, shu akkauntdan olinadi
                 await _send_archive_html(chat_id, False)
-        else:
-            await event.answer()
-
-    @_on(events.CallbackQuery(pattern=rb"^wch\d?:", func=is_owner))
-    async def _watch_callback(event):
-        head, _, rest = event.data.decode().partition(":")
-        slot = int(head[3:]) if head[3:].isdigit() else _watch_view.get(event.sender_id, 1)
-        if slot != 1 and slot not in ctx.users:
-            await event.answer(f"{slot}-akkaunt ulanmagan", alert=True)
-            return
-        if head != "wch":
-            _watch_view[event.sender_id] = slot
-        with storage.use_slot(slot):
-            await _watch_callback_inner(event, "wch:" + rest, slot)
-
-    async def _watch_callback_inner(event, data: str, slot: int):
-        parts = data.split(":")
-        action, arg = parts[1], parts[2] if len(parts) > 2 else ""
-        if action == "dm" and arg.isdigit():
-            await event.answer()
-            await _open_dm(event, arg)
-        elif action == "del":
-            ok = await watchers.remove(arg)
-            await event.answer("🗑 Eslatma o'chirildi" if ok else "Allaqachon o'chirilgan")
-            text, buttons = await watchers.list_view()
-            try:
-                await event.edit(text, parse_mode="html", buttons=_inline(buttons))
-            except Exception:
-                pass
-        elif action == "list":
-            await event.answer()
-            text, buttons = await watchers.list_view()
-            await event.respond(text, parse_mode="html", buttons=_inline(buttons))
-        elif action == "ok":
-            text = _watch_pending.pop(arg, None)
-            req = watchers.parse(text, strict=False) if text else None
-            if req is None:
-                await event.answer("So'rov eskirgan — qaytadan yozing")
-                return
-            await event.answer("⏳")
-            await _watch_request(event, req)
-        elif action == "no":
-            _watch_pending.clear()
-            await event.answer("Bekor qilindi")
-            try:
-                await event.edit("❌ Eslatma qo'yilmadi.")
-            except Exception:
-                pass
-        elif action == "add":
-            _awaiting_reply.pop("chat", None)
-            _awaiting_reply.pop("ig", None)
-            _awaiting_reply["watch"] = 1
-            await event.answer()
-            await event.respond(watchers.ADD_HELP, parse_mode="html")
-        elif action == "on" and arg.isdigit():
-            await event.answer("⏳")
-            await _watch_request(event, watchers.Request("online", user_ref=arg))
-        elif action == "ph" and arg.isdigit():
-            await event.answer("⏳")
-            await _watch_request(event, watchers.Request("phone", phone=arg, number=arg))
-        elif action == "pick" and len(parts) > 3 and parts[3].isdigit():
-            res = await watchers.pick(ctx.users.get(slot) or ctx.user, arg, int(parts[3]))
-            if res is None:
-                await event.answer("So'rov eskirgan — qaytadan yozing")
-                return
-            await event.answer()
-            await event.respond(res[0], parse_mode="html", buttons=_inline(res[1]))
         else:
             await event.answer()
 
@@ -3417,9 +3263,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if deleted_accounts.asks_for_list(text):
             await _show_gone(event, text)
             return
-        if (req := watchers.parse(text)) is not None:  # «Ali online bo'lsa xabar ber»
-            await _watch_request(event, req)
-            return
         if finder.looks_like_search(text):
             await _run_find(event, text)
             return
@@ -3584,21 +3427,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
                 instagram.cancel_code()
                 await event.respond("❌ Instagram'ga kirish bekor qilindi.")
                 return
-        # «➕ Yangi eslatma» bosilgan -> keyingi matn eslatma deb tushuniladi
-        if _awaiting_reply.get("watch") and not event.is_reply:
-            if event.text.strip().lower() in ("bekor", "cancel", "stop", "отмена"):
-                _awaiting_reply.pop("watch", None)
-                await event.respond("❌ Bekor qilindi.")
-                return
-            req = watchers.parse(event.text, strict=False)
-            if req is None:
-                await event.respond("🤔 Tushunmadim. Raqam (<code>+998 90 123 45 67</code>), "
-                                    "<code>@username</code> yoki <code>id 123456789</code> yozing. "
-                                    "Bekor qilish: «bekor»", parse_mode="html")
-                return
-            _awaiting_reply.pop("watch", None)
-            await _watch_request(event, req)
-            return
         # Instagram bildirishnomasiga reply yoki «✍️ Javob berish» -> matn Instagram chatiga ketadi
         ig_thread = _ig_notif_map.get(event.reply_to_msg_id) if event.is_reply else None
         if ig_thread is None and not event.is_reply:
@@ -3610,14 +3438,6 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if event.is_reply:
             chat_id = _notif_map.get(event.reply_to_msg_id)
             slot = _notif_slot.get(event.reply_to_msg_id, 1)
-        # Bildirishnomaga reply: «shu user online bo'lsa menga xabar ber» — suhbatdoshga yuborilmaydi,
-        # o'sha odamga eslatma qo'yiladi
-        if (chat_id is not None and slot == 1 and watchers.about_this(event.text)
-                and (req := watchers.parse(event.text)) is not None):
-            if not (req.user_ref or req.number):
-                req.kind, req.user_ref, req.name = "online", str(chat_id), ""
-            await _watch_request(event, req, "\nℹ️ Matn suhbatdoshga yuborilmadi — eslatma deb tushundim.")
-            return
         # Javob yozish kutilmayapti va matnda xabar havolasi bor -> mediani Saqlangan xabarlarga joylaymiz
         if chat_id is None and "chat" not in _awaiting_reply:
             links = saver.parse_links(event.text)
@@ -3644,15 +3464,11 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if chat_id is None and deleted_accounts.asks_for_list(event.text):
             await _show_gone(event, event.text)
             return
-        # «95 446 68 86 raqami tg ga qo'shilsa xabar ber», «@ali online bo'lsa xabar ber» -> eslatma
-        if chat_id is None and (req := watchers.parse(event.text)) is not None:
-            await _watch_request(event, req)
-            return
         # «Ali menga tashlagan usernameni top» -> chatdan qidirish
         if chat_id is None and finder.looks_like_search(event.text):
             await _run_find(event, event.text)
             return
-        # Matn faqat raqam yoki @username bo'lsa — bu eslatma, buxgalterga (va AI'ga) bermaymiz
+        # Matn faqat raqam yoki @username bo'lsa — buxgalterga (va AI'ga) bermaymiz
         if chat_id is None and ONLY_REF_RE.match(event.text or ""):
             await _dont_understand(event)
             return
