@@ -29,6 +29,7 @@ Ma'lumotlar **MongoDB Atlas**da saqlanadi.
 | `gdrive.py`, `drive_auth.py` | Chat arxivini Google Drive papkasiga HTML qilib yuklash (har chatga bitta fayl, o'zgarganda yangilanadi). Bir martalik sozlash: `python drive_auth.py` — `.env.example` dagi Google bo'limiga qarang |
 | `watchers.py` | 🔔 Eslatmalar: «95 446 68 86 raqami tg ga qo'shilsa xabar ber», «@ali online bo'lsa xabar ber» — hodisa ro'y berganda bot xabar beradi; panelda «➕ Yangi eslatma» tugmasi va Telegram cheklovi holati ko'rinadi |
 | `instagram.py` | 📸 Instagram (`/ig`): bir marta ko'riladigan rasm/videolarni ochmasdan saqlash, Direct'ga avtojavob, yozishmalar arxivi (eski tarix bilan) va Google Drive'ga HTML nusxasi, qaytarib olingan (unsend) xabarlar, chatni botda o'qish |
+| `youtube.py` | ▶️ YouTube'dan yuklash: havola tashlansa — kartochka va sifat tanlash (144p…4K video, MP3/M4A audio), jonli animatsiyali ko'rsatkich bilan |
 | `groups.py` | 👥 Guruhlar (`/guruhlar`): akkauntingizdagi guruhlar ro'yxati — yoqilgan guruhga kelgan xabarlar (matn, rasm, video, ovozli, fayl) botga nusxalanadi |
 | `summary.py` | 🧠 AI chat xulosasi (/xulosa): qisqa xulosa, mavzular, ochiq qolgan masalalar |
 | `weekly.py` | Haftalik chat hisoboti: faol suhbatlar, kim o'chirdi/tahrirladi, kim javob kutyapti |
@@ -472,6 +473,33 @@ Bilish kerak:
 | `IG_MEDIA_DRIVE_MAX_MB` | `100` | Drive'ga shu hajmgacha asl fayl yuklanadi |
 | `IG_HTML_MEDIA_MB` | `40` | Bitta HTML faylga joylanadigan media hajmi |
 | `IG_PROXY` | — | Faqat sotib olingan **proksi** ma'lumoti (Instagram paroli emas): `http://login:parol@ip:port` |
+
+## 6.3.1. ▶️ YouTube'dan yuklash (video va audio)
+
+YouTube havolasini botga **shunchaki tashlang** (`youtu.be/…`, `youtube.com/watch?v=…`, `/shorts/…`,
+`music.youtube.com`). Bot muqova, nom, kanal, davomiylik va ko'rishlar soni bilan **kartochka** chiqaradi
+va sifatni so'raydi. Har tugmada taxminiy hajmi yoziladi:
+
+| Tugma | Natija |
+|---|---|
+| 🎬 144p … 1080p60 · 2K · 4K | Video va ovoz bitta **MP4** bo'lib keladi (Telegram'da darhol o'ynaydi, H.264 afzal) |
+| 🎵 MP3 320 / MP3 128 | Musiqa: muqova rasmi, nomi va ijrochisi bilan (pleyerda chiroyli ko'rinadi) |
+| 🎧 M4A | Asl audio, qayta kodlanmaydi — eng tez |
+
+Yuklab olish va Telegram'ga yuborish **jonli animatsiyali ko'rsatkichda** ko'rinadi (qizil YouTube mavzusi):
+foiz, hajm, tezlik, qolgan vaqt; birlashtirish/MP3 ga o'girish bosqichlari ham ko'rsatiladi. Kartochka
+o'chmaydi — boshqa sifatni ham tanlash mumkin. Buyruq bilan: `/yt <havola>`.
+
+**Kerak:** `pip install -U "yt-dlp[default]"`, **ffmpeg** (PATH'da) va **Node.js** yoki **Deno**.
+ffmpeg bo'lmasa faqat 360p va M4A taklif qilinadi. YouTube tez-tez o'zgaradi — yuklash buzilsa avval
+yt-dlp'ni yangilang.
+
+| Sozlama | Standart | Ma'nosi |
+|---|---|---|
+| `YT_ENABLED` | `true` | YouTube havolalarini tanish |
+| `YT_MAX_MB` | `2000` | Bundan katta fayl taklif qilinmaydi (🚫) — Telegram bot chegarasi 2 GB |
+| `YT_COOKIES` | — | `cookies.txt` yo'li: YouTube «bot emasligingizni tasdiqlang» desa yoki yosh cheklovli videolar uchun |
+| `YT_PROXY` | — | `http://login:parol@ip:port` |
 
 ## 6.4. 👥 Guruhlar — xabarlarni klonlash
 

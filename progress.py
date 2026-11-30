@@ -75,20 +75,23 @@ def human_left(seconds: float) -> str:
 # Cheklovlar (core.telegram.org/bots/widgets): HTML ≤ 32 KB va zlib bilan ≤ 4 KB; tashqi fayl,
 # tarmoq, iframe, video yo'q. Widget ichida ishlamaydigan CSS'dan ataylab voz kechilgan:
 # vh, overflow:auto, position:sticky, 3D transform, clip-path, @font-face, :has(), inset.
-WIDGET_HTML = """<style>
+# Foiz noma'lum bo'lsa (ma'lumot olinmoqda, birlashtirilmoqda) bar ichida yorug' bo'lak suzib yuradi.
+WIDGET_TEMPLATE = """<style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font:13px -apple-system,Segoe UI,Roboto,sans-serif;color:#fff;padding:12px 14px;
-background:linear-gradient(135deg,#17101f,#2a1030)}
+background:linear-gradient(135deg,$BG)}
 .t{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
-.d{width:8px;height:8px;border-radius:50%;background:#e1306c;animation:p 1.2s ease-in-out infinite}
+.d{width:8px;height:8px;border-radius:50%;background:$DOT;animation:p 1.2s ease-in-out infinite}
 @keyframes p{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.6)}}
 .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .w{margin:11px 0 0;height:10px;border-radius:5px;background:#ffffff1f;overflow:hidden}
 .b{position:relative;height:100%;width:0;border-radius:5px;transition:width .45s ease;
-background:linear-gradient(90deg,#833ab4,#c13584,#e1306c,#fd1d1d)}
+background:linear-gradient(90deg,$BAR)}
 .b:after{content:"";position:absolute;top:0;left:0;right:0;bottom:0;
 background:linear-gradient(90deg,transparent,#ffffff73,transparent);animation:s 1.5s linear infinite}
 @keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.b.i{width:30%!important;transition:none;animation:m 1.3s ease-in-out infinite}
+@keyframes m{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
 .r{display:flex;justify-content:space-between;gap:10px;margin-top:7px;font-size:12px;opacity:.85}
 </style>
 <div class="t"><span class="d"></span><span class="n" id="k">Yuklanmoqda</span><span id="f"></span></div>
@@ -98,11 +101,28 @@ background:linear-gradient(90deg,transparent,#ffffff73,transparent);animation:s 
 var W=window.TelegramWidget,G=function(i){return document.getElementById(i)};
 function r(){var d={};try{d=JSON.parse(W.chatData)||{}}catch(x){}
 G("k").textContent=d.t||"Yuklanmoqda";
-G("b").style.width=(d.p==null?0:d.p)+"%";
+G("b").className=d.p==null?"b i":"b";G("b").style.width=(d.p==null?0:d.p)+"%";
 G("f").textContent=d.p==null?"":d.p+"%";
 G("z").textContent=d.z||"";G("e").textContent=d.e||"";}
 W.onEvent("chatDataChanged",r);r();
 </script>"""
+
+# 🎨 Mavzular: har bir manba o'z ranglarida (Instagram — binafsha-pushti, YouTube — qizil)
+THEMES = {
+    "instagram": {"BG": "#17101f,#2a1030", "DOT": "#e1306c", "BAR": "#833ab4,#c13584,#e1306c,#fd1d1d"},
+    "youtube": {"BG": "#1a0b0b,#2b0d0d", "DOT": "#ff0000", "BAR": "#7a0000,#cc0000,#ff0000,#ff5b5b"},
+}
+
+
+def widget_html(theme: str = "instagram") -> str:
+    colors = THEMES.get(theme) or THEMES["instagram"]
+    out = WIDGET_TEMPLATE
+    for key, value in colors.items():
+        out = out.replace("$" + key, value)
+    return out
+
+
+WIDGET_HTML = widget_html()     # asosiy (Instagram) ko'rinish
 
 
 def widget_data(text: str, fraction: float | None, size: str = "", extra: str = "") -> str:
@@ -121,27 +141,28 @@ def widget_data(text: str, fraction: float | None, size: str = "", extra: str = 
     return out
 
 
-async def _send_widget(client, chat, text: str):
+async def _send_widget(client, chat, text: str, theme: str = "instagram"):
     """Widget xabarini yuboradi va xabar obyektini qaytaradi. Xatoni yuqoriga uzatadi."""
     peer = await client.get_input_entity(chat)
     req = SendMediaRequest(
         peer=peer, message="",
-        media=InputMediaWidget(width=0, height=0, html=WIDGET_HTML,     # 0 = avtomatik o'lcham
+        media=InputMediaWidget(width=0, height=0, html=widget_html(theme),     # 0 = avtomatik o'lcham
                                chat_data=widget_data(text, None)))
     result = await client(req)
     return client._get_response_message(req, result, peer)
 
 
 async def open_progress(client, chat, event, text: str = "Yuklanmoqda...",
-                        action: str = "document") -> "Progress":
+                        action: str = "document", theme: str = "instagram") -> "Progress":
     """Ko'rsatkichni ochadi: imkoni bo'lsa HTML widget, bo'lmasa oddiy matnli xabar.
 
     client/chat — bot va egasining chati; event — zaxira xabar yuborish uchun (event.respond).
+    theme — widget ranglari (THEMES): "instagram" yoki "youtube".
     """
     global _widgets_ok
     if _widgets_ok is not False and client is not None and chat is not None:
         try:
-            msg = await _send_widget(client, chat, text)
+            msg = await _send_widget(client, chat, text, theme)
             if msg is not None:
                 if _widgets_ok is None:
                     log.info("Yuklash ko'rsatkichi: HTML widget ishlayapti")
@@ -185,6 +206,18 @@ class Progress:
         if done:
             self._measure(done)
         self.done = done
+
+    def restart(self) -> None:
+        """Yangi bosqich (masalan yuklab olishdan keyin Telegram'ga yuborish): tezlik qaytadan o'lchanadi."""
+        self.speed, self._last = 0.0, None
+        self.done = self.total = 0
+
+    async def close(self) -> None:
+        """Ko'rsatkich xabarini o'chiradi (natija boshqa xabar bo'lib kelganda)."""
+        try:
+            await self.msg.delete()
+        except Exception:
+            pass
 
     def _measure(self, done: int) -> None:
         """Tezlikni oxirgi ikki o'lchov orasidagi farqdan hisoblaydi (eksponensial o'rtacha)."""

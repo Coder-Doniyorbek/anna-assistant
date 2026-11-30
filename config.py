@@ -190,6 +190,12 @@ IG_MEDIA_MAX_KB = _int("IG_MEDIA_MAX_KB", 3072)        # bazadagi nusxa (MongoDB
 IG_MEDIA_DRIVE_MAX_MB = _int("IG_MEDIA_DRIVE_MAX_MB", 100)   # Drive'ga shu hajmgacha
 IG_HTML_MEDIA_MB = _int("IG_HTML_MEDIA_MB", 40)        # bitta HTML faylga joylanadigan media hajmi
 
+# --- ▶️ YouTube'dan yuklash (youtube.py): havolani botga tashlang -> sifatni tanlaysiz ---
+YT_ENABLED = _bool("YT_ENABLED", True)
+YT_MAX_MB = _int("YT_MAX_MB", 2000)         # Telegram bot yubora oladigan eng katta fayl (2 GB)
+YT_COOKIES = _path(_str("YT_COOKIES")) if _str("YT_COOKIES") else ""   # ixtiyoriy: cookies.txt (YouTube «bot emasligingizni tasdiqlang» desa)
+YT_PROXY = _str("YT_PROXY")                 # ixtiyoriy: http://user:pass@host:port
+
 
 # --- Haftalik chat hisoboti ---
 WEEKLY_REPORT = _bool("WEEKLY_REPORT", True)

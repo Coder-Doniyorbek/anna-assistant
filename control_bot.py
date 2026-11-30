@@ -36,6 +36,7 @@ import tg_login
 import voicelab
 import watchers
 import weekly
+import youtube
 from config import OWNER_TAKEOVER_MINUTES
 
 log = logging.getLogger("bot")
@@ -89,6 +90,9 @@ HELP = (
     "Instagram bildirishnomasiga reply qilib yozsangiz — javob Instagram'ga ketadi.\n"
     "📥 <b>Havoladan yuklash:</b> post, reels yoki storis havolasini botga tashlang — rasm/videoni yuklab "
     "beradi (albom bo'lsa hammasini). Buyruq bilan: /igyukla &lt;havola&gt;\n\n"
+    "<b>▶️ YouTube</b>\n"
+    "YouTube havolasini (video, shorts, music) botga tashlang — sifatni tanlaysiz: 🎬 144p ... 4K yoki "
+    "🎵 MP3 / 🎧 M4A audio. Har tugmada taxminiy hajmi yoziladi. Buyruq bilan: /yt &lt;havola&gt;\n\n"
     "<b>☁️ Google Drive</b>\n"
     "/drive — holati; Google ruxsati eskirsa «🔑 Qayta ulash» (terminal kerak emas)\n\n"
     "<b>📢 Kanallar arxivi</b>\n"
@@ -996,6 +1000,72 @@ async def _download_ig_links(event, links: list) -> None:
         await bar.finish(result, event, send_long)
 
 
+# ---------- ▶️ YouTube ----------
+async def _yt_card(event, vid: str, force: bool = False) -> None:
+    """Video kartochkasi: muqova, nom, kanal, davomiylik va sifat tugmalari."""
+    if youtube.yt_dlp is None:
+        await event.respond("❌ YouTube'dan yuklash uchun yt-dlp kerak:\n"
+                            "<code>pip install -U \"yt-dlp[default]\"</code>", parse_mode="html")
+        return
+    bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "▶️ YouTube'dan ma'lumot olinmoqda",
+                                       theme="youtube")
+    async with bar:
+        try:
+            video = await youtube.probe(vid, force)
+        except Exception as e:
+            log.warning("YouTube ma'lumoti olinmadi: %s", e)
+            await bar.finish(f"❌ {html.escape(youtube.explain(e))}", event, send_long)
+            return
+    await bar.close()
+    text, rows = youtube.card(video)
+    try:
+        await ctx.bot.send_file(ctx.owner_id, video.thumb, caption=text, parse_mode="html", buttons=_inline(rows))
+    except Exception:
+        log.info("YouTube muqovasi yuborilmadi — kartochka matn bo'lib ketadi")
+        await ctx.bot.send_message(ctx.owner_id, text, parse_mode="html", buttons=_inline(rows),
+                                   link_preview=False)
+
+
+async def _yt_download(event, vid: str, key: str) -> None:
+    """Tanlangan sifatni yuklab, Telegram'ga yuboradi — butun jarayon jonli ko'rsatkichda."""
+    cached = youtube._cache.get(vid)
+    choice = cached.choice(key) if cached else None
+    audio = bool(choice and choice.audio_only)
+    bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "▶️ Tayyorlanmoqda",
+                                       action="audio" if audio else "video", theme="youtube")
+    async with bar:
+        try:
+            res = await youtube.download(vid, key, bar)
+        except Exception as e:
+            await bar.finish(f"❌ {html.escape(str(e))}", event, send_long)
+            return
+        try:
+            c, v = res.choice, res.video
+            attrs = [types.DocumentAttributeFilename(res.filename())]
+            if c.audio_only:
+                attrs.append(types.DocumentAttributeAudio(duration=int(v.duration), title=v.title[:200],
+                                                          performer=v.channel[:100] or None))
+            else:
+                attrs.append(types.DocumentAttributeVideo(duration=float(v.duration), w=c.width or 1280,
+                                                          h=c.height or 720, supports_streaming=True))
+            bar.restart()
+            bar.set("📤 Telegram'ga yuborilmoqda", 0.0)
+
+            def uploaded(sent: int, total: int) -> None:
+                bar.set("📤 Telegram'ga yuborilmoqda", sent / total if total else None, done=sent, total=total)
+
+            await ctx.bot.send_file(ctx.owner_id, res.path, caption=res.caption(), parse_mode="html",
+                                    attributes=attrs, thumb=res.thumb or None,
+                                    supports_streaming=not c.audio_only, progress_callback=uploaded)
+        except Exception as e:
+            log.exception("YouTube fayli Telegram'ga yuborilmadi")
+            await bar.finish(f"❌ Telegram'ga yuborilmadi: {html.escape(type(e).__name__)}", event, send_long)
+            return
+        finally:
+            res.cleanup()
+    await bar.close()
+
+
 async def _edit_or_send(event, text: str, rows: list) -> None:
     """Tugmali ko'rinishni o'rniga yangilaydi; sig'masa yoki tahrirlanmasa — yangi xabar(lar) qilib yuboradi."""
     try:
@@ -1448,6 +1518,7 @@ BOT_COMMANDS = [
     ("kanallar", "📢 Kanallar arxivi: belgilangan kanallar postlarini saqlash"),
     ("guruhlar", "👥 Guruhlar: tanlangan guruh xabarlarini botga nusxalash"),
     ("igyukla", "📥 Instagram post/reels/storis mediasini yuklash"),
+    ("yt", "▶️ YouTube'dan video yoki audio (MP3) yuklash"),
     ("find", "🔎 Chatlardan istalgan narsani topish"),
     ("save", "💾 Havoladagi mediani Saqlangan xabarlarga joylash"),
     ("bio", "🕒 Bio, iqtibos va online — tugmali panel"),
@@ -2547,6 +2618,51 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             return
         await _download_ig_links(event, links)
 
+    @_on(events.NewMessage(pattern=r"^/yt(?:@\w+)?(?:\s+([\s\S]+))?$", func=is_owner))
+    async def _yt_command(event):
+        vids = youtube.parse_links(event.pattern_match.group(1) or "")
+        if not vids:
+            await event.respond(
+                "▶️ <b>YouTube'dan yuklash</b>\n\nHavolani yuboring — buyruq shart emas, shunchaki tashlang:\n"
+                "• <code>https://youtu.be/XXXXXXXXXXX</code>\n"
+                "• <code>https://www.youtube.com/watch?v=XXXXXXXXXXX</code>\n"
+                "• <code>https://youtube.com/shorts/XXXXXXXXXXX</code>\n\n"
+                "Keyin sifatni tanlaysiz: 🎬 video (144p ... 4K) yoki 🎵 MP3 / 🎧 M4A audio.",
+                parse_mode="html")
+            return
+        for vid in vids:
+            await _yt_card(event, vid)
+
+    @_on(events.CallbackQuery(pattern=rb"^yt:", func=is_owner))
+    async def _yt_callback(event):
+        parts = event.data.decode().split(":")
+        action = parts[1] if len(parts) > 1 else ""
+        vid = parts[2] if len(parts) > 2 else ""
+        key = parts[3] if len(parts) > 3 else ""
+        if action == "x":
+            await event.answer()
+            try:
+                await event.delete()
+            except Exception:
+                pass
+        elif action == "r" and vid:
+            await event.answer("🔄 Tekshirilmoqda...")
+            await _yt_card(event, vid, force=True)
+        elif action == "d" and vid and key:
+            if youtube.busy(vid, key):
+                await event.answer("⏳ Bu allaqachon yuklanmoqda")
+                return
+            cached = youtube._cache.get(vid)
+            choice = cached.choice(key) if cached else None
+            if choice is not None and youtube.too_big(choice):
+                await event.answer(f"🚫 ~{youtube.human_size(choice.size)} — Telegram orqali {config.YT_MAX_MB} MB "
+                                   "gacha yuborsa bo'ladi. Pastroq sifatni tanlang.", alert=True)
+                return
+            await event.answer("📥 Yuklanmoqda...")
+            await _yt_download(event, vid, key)
+        else:
+            await event.answer()
+
     @_on(events.NewMessage(pattern=r"^/iglogout(2?)(?:@\w+)?$", func=is_owner))
     async def _ig_logout(event):
         await event.respond(await instagram.logout(event.pattern_match.group(1) or "1"))
@@ -3507,6 +3623,11 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             links = saver.parse_links(event.text)
             if links:
                 await _save_links(event, links)
+                return
+            # YouTube havolasi -> kartochka va sifat tanlash
+            if youtube.has_link(event.text):
+                for vid in youtube.parse_links(event.text):
+                    await _yt_card(event, vid)
                 return
             # Instagram post/reels/storis havolasi -> mediani yuklab beradi
             if instagram.has_media_link(event.text):
