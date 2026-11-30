@@ -38,7 +38,9 @@ LINK_RE = re.compile(
 MAX_LINKS = 3                 # bitta xabarda ko'pi bilan shuncha video
 CACHE_SECONDS = 4 * 3600      # video ma'lumoti shuncha vaqt eslab qolinadi (tugmalar uchun)
 CACHE_MAX = 40
-PARALLEL = 2                  # bir vaqtda nechta yuklash
+# Bir vaqtda bittadan: YouTube tekshiruvini yechadigan Deno ~250 MB xotira oladi — ikkitasi serverni yiqitadi
+PARALLEL = 1
+JS_NEED_MB = 300              # Deno + yt-dlp uchun kerak bo'ladigan bo'sh xotira (o'lchangan: ~250 + ~50 MB)
 STANDARD = (144, 240, 360, 480, 720, 1080, 1440, 2160, 4320)
 QUALITY_NAMES = {1440: "2K", 2160: "4K", 4320: "8K"}
 AUDIO = {                     # tanlov -> (tugma nomi, kbps; 0 = asl sifat)
@@ -49,6 +51,53 @@ AUDIO = {                     # tanlov -> (tugma nomi, kbps; 0 = asl sifat)
 
 _sem = asyncio.Semaphore(PARALLEL)
 _busy: set[str] = set()       # hozir yuklanayotgan (video, tanlov) — ikki marta bosilsa takrorlanmasin
+
+
+# ---------- 🧠 xotira nazorati (server yiqilmasin) ----------
+CGROUP = "/sys/fs/cgroup"
+
+
+def _read(path: str) -> str:
+    try:
+        with open(path, encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def memory_state() -> tuple[float, float] | None:
+    """(band, chegara) MB — butun konteyner bo'yicha (bot + Deno + ffmpeg). Chegara bo'lmasa None.
+    Render konteyneri chegaradan oshsa — dastur ogohlantirishsiz o'ldiriladi va qayta ishga tushadi."""
+    limit_raw = _read(f"{CGROUP}/memory.max") or _read(f"{CGROUP}/memory/memory.limit_in_bytes")
+    if not limit_raw.isdigit():
+        return None                                   # «max» — chegara yo'q (kompyuter)
+    limit = int(limit_raw)
+    if limit >= 1 << 50:                              # cgroup v1 «cheksiz» qiymati
+        return None
+    used_raw = _read(f"{CGROUP}/memory.current") or _read(f"{CGROUP}/memory/memory.usage_in_bytes")
+    if not used_raw.isdigit():
+        return None
+    used = int(used_raw)
+    # Fayl keshi (inactive_file) kerak bo'lsa tizim o'zi bo'shatadi — band xotiraga qo'shilmaydi
+    stat = _read(f"{CGROUP}/memory.stat") or _read(f"{CGROUP}/memory/memory.stat")
+    for line in stat.splitlines():
+        key, _, val = line.partition(" ")
+        if key in ("inactive_file", "total_inactive_file") and val.isdigit():
+            used = max(0, used - int(val))
+            break
+    return used / 2 ** 20, limit / 2 ** 20
+
+
+def memory_problem() -> str:
+    """Bo'sh xotira YouTube uchun yetmasa — sababi (matn), yetsa ""."""
+    state = memory_state()
+    if state is None:
+        return ""
+    used, limit = state
+    if limit - used >= JS_NEED_MB:
+        return ""
+    return (f"🧠 Serverda xotira yetmaydi: band {used:.0f} / {limit:.0f} MB, YouTube uchun yana ~{JS_NEED_MB} MB "
+            "kerak. Bot yiqilmasligi uchun to'xtatdim. Yechim: serverning xotirasi ko'proq tarifi (1 GB+).")
 
 
 # ---------- havolalar ----------
@@ -324,6 +373,8 @@ def explain(e: Exception) -> str:
     """yt-dlp xatosini odam tushunadigan qilib."""
     text = str(e)
     low = text.lower()
+    if isinstance(e, MemoryShort):
+        return text
     if "private video" in low:
         return "Bu video yopiq (private)"
     if "sign in to confirm your age" in low or "age-restricted" in low:
@@ -351,6 +402,16 @@ def explain(e: Exception) -> str:
     return first[:200]
 
 
+class MemoryShort(RuntimeError):
+    """Serverda bo'sh xotira yetmaydi — YouTube boshlanmadi (bot yiqilmasin)."""
+
+
+def _check_memory() -> None:
+    if problem := memory_problem():
+        log.warning("YouTube to'xtatildi: %s", problem)
+        raise MemoryShort(problem)
+
+
 def _probe_sync(vid: str) -> dict:
     with yt_dlp.YoutubeDL({**_base_opts(), "skip_download": True}) as ydl:
         return ydl.extract_info(watch_url(vid), download=False) or {}
@@ -361,7 +422,9 @@ async def probe(vid: str, force: bool = False) -> Video:
     cached = _cache.get(vid)
     if cached and not force and time.time() - cached.fetched < CACHE_SECONDS:
         return cached
-    info = await asyncio.to_thread(_probe_sync, vid)
+    async with _sem:                  # Deno bir vaqtda bittadan ishlasin (xotira)
+        _check_memory()
+        info = await asyncio.to_thread(_probe_sync, vid)
     duration = float(info.get("duration") or 0)
     video = Video(
         id=vid, title=info.get("title") or vid,
@@ -612,6 +675,7 @@ async def download(vid: str, key: str, bar=None) -> Result:
         if bar is not None and _sem.locked():
             bar.set("⏳ Navbatda — boshqa yuklash tugashini kutyapman", None)
         async with _sem:
+            _check_memory()
             if bar is not None:
                 bar.set("🔎 YouTube'ga ulanmoqda", None)
             try:

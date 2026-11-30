@@ -214,3 +214,48 @@ def test_cookie_any_name_in_secret_dir(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "BASE_DIR", tmp_path / "loyiha")
     assert "www.youtube.com_cookies.txt" in youtube.cookie_sources()[-1]
     assert youtube.cookie_file()
+
+
+# ---------- 🧠 xotira nazorati: Render 512 MB'da bot yiqilmasin ----------
+def fake_cgroup(tmp_path, limit, current, inactive=0):
+    (tmp_path / "memory.max").write_text(str(limit))
+    (tmp_path / "memory.current").write_text(str(current))
+    (tmp_path / "memory.stat").write_text(f"anon 1\ninactive_file {inactive}\nactive_file 5\n")
+    return str(tmp_path)
+
+
+def test_memory_state_reads_cgroup(monkeypatch, tmp_path):
+    mb = 2 ** 20
+    monkeypatch.setattr(youtube, "CGROUP", fake_cgroup(tmp_path, 512 * mb, 400 * mb, inactive=100 * mb))
+    used, limit = youtube.memory_state()
+    assert (round(used), round(limit)) == (300, 512)         # fayl keshi hisobga olinmaydi
+
+
+def test_memory_problem_when_little_room(monkeypatch, tmp_path):
+    mb = 2 ** 20
+    monkeypatch.setattr(youtube, "CGROUP", fake_cgroup(tmp_path, 512 * mb, 330 * mb))
+    text = youtube.memory_problem()
+    assert "xotira yetmaydi" in text and "330 / 512" in text
+    assert youtube.explain(youtube.MemoryShort(text)) == text  # xabar qisqartirilmaydi
+
+
+def test_memory_ok_with_room_or_no_limit(monkeypatch, tmp_path):
+    mb = 2 ** 20
+    monkeypatch.setattr(youtube, "CGROUP", fake_cgroup(tmp_path, 2048 * mb, 400 * mb))
+    assert youtube.memory_problem() == ""
+    (tmp_path / "memory.max").write_text("max")                # kompyuter: chegara yo'q
+    assert youtube.memory_state() is None and youtube.memory_problem() == ""
+    monkeypatch.setattr(youtube, "CGROUP", str(tmp_path / "yoq"))
+    assert youtube.memory_problem() == ""
+
+
+def test_probe_refuses_instead_of_crashing(monkeypatch, tmp_path):
+    from conftest import run
+    mb = 2 ** 20
+    monkeypatch.setattr(youtube, "CGROUP", fake_cgroup(tmp_path, 512 * mb, 450 * mb))
+    called = []
+    monkeypatch.setattr(youtube, "_probe_sync", lambda vid: called.append(vid) or {})
+    youtube._cache.pop("dQw4w9WgXcQ", None)
+    with pytest.raises(youtube.MemoryShort):
+        run(youtube.probe("dQw4w9WgXcQ"))
+    assert called == []                                        # yt-dlp/Deno umuman ishga tushmadi
