@@ -584,8 +584,9 @@ Muhim nuqtalar:
   **oxirgi raqam** qayerda to'xtaganini aytadi: `2/6` — MongoDB, `3/6` — boshqa nusxa ishlab turibdi,
   `4/6` — shaxsiy akkaunt, `5/6` — nazorat boti (`BOT_TOKEN`).
 - Logda xato ko'rinmasdan `Instance restarted` takrorlansa va xotira 400 MB dan oshib borsa — server
-  xotira chegarasiga yetgan (bepul tarifda 512 MB). Yengillashtirish: `IG_SYNC_LIMIT` va
-  `ARCHIVE_SYNC_LIMIT` ni kamaytirish yoki to'lovli tarif.
+  xotira chegarasiga yetgan (bepul tarifda 512 MB). Bot og'ir ishlardan keyin xotirani o'zi tozalaydi.
+  Yengillashtirish: Render → **Environment** ga `MALLOC_ARENA_MAX=2` qo'shing (Python xotirasi
+  bo'laklanib ketmaydi — eng samaralisi), `IG_HTML_MEDIA_MB` ni kamaytiring (masalan `20`) yoki to'lovli tarif.
 - Nazorat botiga ulanish 60 soniyada o'tmasa, bot sessiya faylini (`anna_bot.session`) o'zi tozalab bir
   marta qayta urinadi — eskirgan sessiya sabab jim qotib qolmaydi.
 - Bepul tarifda servis uzoq jim turganda uxlab qolishi mumkin — o'sha vaqtda kelgan **bir martalik media

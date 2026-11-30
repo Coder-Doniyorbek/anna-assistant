@@ -729,7 +729,8 @@ async def _render_to_file(chat_id: int, only_deleted: bool, path: str) -> tuple[
 
     await asyncio.to_thread(_write)
     del docs, media, embed
-    gc.collect()
+    import health
+    health.trim_memory()            # bo'shagan xotira tizimga qaytsin (aks holda RSS cho'qqida qoladi)
     return info, n
 
 

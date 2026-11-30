@@ -315,3 +315,51 @@ def test_panel_shows_media_counts(ig):
     text, rows = run(instagram.panel())
     assert "Fayllar:" in text and "4 ta saqlandi" in text and "1 tasi olinmadi" in text
     assert "ig:set:ig_media" in [d for row in rows for _, d in row]
+
+
+def test_export_html_reads_only_media_that_fits(ig, monkeypatch):
+    """HTML'ga sig'maydigan fayllar bazadan umuman o'qilmaydi (xotirani tejash)."""
+    monkeypatch.setattr(config, "IG_HTML_MEDIA_MB", 1)
+    big, small = b"B" * (900 * 1024), b"S" * (300 * 1024)
+    docs = [{"thread_id": "t1", "msg_id": mid, "date": NEW / 1e6 + i, "out": False, "sender": "Ali",
+             "kind": "rasm", "media": "rasm", "media_saved": True, "view_once": False, "ai": False,
+             "text": ""} for i, mid in enumerate(["old", "new"])]
+    docs[1]["media_size"] = len(big)                         # yangisi — hajmi hujjatda bor
+    run(storage.ig_archive_add_many(docs))
+    run(storage.ig_media_save("t1", "old", small, "image/jpeg"))   # eskisida hajm yo'q — bazadan so'raladi
+    run(storage.ig_media_save("t1", "new", big, "image/jpeg"))
+    data, _, n = run(instagram.export_html("t1"))
+    assert n == 2 and ig.fs.media_asked == ["new"]          # 900 KB + 300 KB > 1 MB — faqat yangisi
+    assert data.decode().count("data:image/jpeg;base64,") == 1
+
+
+def test_render_to_file_matches_export(ig, tmp_path):
+    run(storage.ig_archive_add_many(_docs_with_media()))
+    run(storage.ig_chat_touch("t1", "Ali Valiyev", ["ali.v"], False, NEW / 1e6, 6))
+    run(storage.ig_media_save("t1", "p1", b"JPEGDATA", "image/jpeg"))
+    path = tmp_path / "chat.html"
+    assert run(instagram._render_to_file("t1", str(path))) == 6
+    page = path.read_text(encoding="utf-8")
+    assert "data:image/jpeg;base64," in page and page.endswith("</html>")
+
+
+def test_big_drive_media_uploaded_from_disk(ig, monkeypatch):
+    monkeypatch.setattr(config, "IG_MEDIA_MAX_KB", 0)
+    monkeypatch.setattr(instagram, "DRIVE_FROM_DISK", 10)
+    uploads = []
+
+    async def ensure_folder(name, parent=None):
+        return "folder"
+
+    async def upload(name, data=None, mime="text/html", file_id=None, parent=None, path=None):
+        uploads.append((data, open(path, "rb").read() if path else None))
+        return {"id": "f1", "webViewLink": "https://drive.google.com/file/d/f1/view"}
+
+    monkeypatch.setattr(gdrive, "enabled", lambda: True)
+    monkeypatch.setattr(gdrive, "ensure_folder", ensure_folder)
+    monkeypatch.setattr(gdrive, "upload", upload)
+    connect(FakeCl([thread("t1", [video_item()])]))
+    run(instagram.check_once())
+    run(instagram.media_sync_pending())
+    assert uploads == [(None, b"VIDEO" * 10)]               # baytlar emas — fayl yo'li berildi
+    assert ig.fs.archive[("t1", "v1")]["media_state"] == "done"

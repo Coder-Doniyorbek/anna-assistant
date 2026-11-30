@@ -30,6 +30,7 @@ import concurrent.futures
 import functools
 import html
 import importlib.metadata
+import io
 import json
 import logging
 import random
@@ -1138,6 +1139,8 @@ async def backfill_all(alert=None) -> tuple[int, int]:
             await asyncio.sleep(BACKFILL_PAUSE)
         if not tried or len(rows) < BACKFILL_CHATS:
             break
+    import health
+    health.trim_memory()
     if chats and alert:
         await alert(f"🗂 Instagram arxivi: {chats} ta chatdan {msgs} ta xabar olindi. "
                     "Endi ular qaytarib olinsa ham sizda qoladi — /ig → 💬 Chatlar arxivi")
@@ -1351,6 +1354,27 @@ def media_file_name(doc: dict, ext: str) -> str:
     return f"{when}_{kind}{once}_{who or 'nomalum'}_{str(doc.get('msg_id'))[-8:]}{ext}"
 
 
+DRIVE_FROM_DISK = 8 * 1024 * 1024     # bundan katta fayl Drive'ga diskdan bo'laklab yuklanadi
+
+
+async def _upload_from_disk(name: str, data: bytes, mime: str, parent: str) -> dict:
+    """Katta faylni vaqtinchalik faylga yozib, Drive'ga 8 MB lik bo'laklarda yuklaydi (httpx butun faylni
+    so'rov tanasiga qo'yib, xotirada yana nusxa ochmasligi uchun)."""
+    import gdrive
+    import os
+    import tempfile
+    fd, path = tempfile.mkstemp(prefix="anna_ig_media_")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        return await gdrive.upload(name, mime=mime, file_id=None, parent=parent, path=path)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 async def _media_to_drive(doc: dict, data: bytes, name: str, mime: str) -> str:
     """Asl faylni Drive'ga: <asosiy papka>/Instagram/<chat>/ ichiga. Havolani qaytaradi (yoki '')."""
     import gdrive
@@ -1360,7 +1384,10 @@ async def _media_to_drive(doc: dict, data: bytes, name: str, mime: str) -> str:
     folder_name = re.sub(r"[\\/:*?\"<>|]+", "-", info.get("title") or doc["thread_id"])[:80]
     try:
         parent = await gdrive.ensure_folder(folder_name, parent=await _drive_dir())
-        res = await gdrive.upload(name, data, mime, None, parent=parent)
+        if len(data) > DRIVE_FROM_DISK:
+            res = await _upload_from_disk(name, data, mime, parent)
+        else:
+            res = await gdrive.upload(name, data, mime, None, parent=parent)
     except Exception as e:
         log.warning("Instagram media Drive'ga yuklanmadi (%s)", type(e).__name__)
         return ""
@@ -1474,8 +1501,8 @@ def drive_file_name(info: dict) -> str:
 
 async def drive_sync_thread(thread_id: str, info: dict | None = None) -> str:
     """Bitta Instagram chatini Drive'ga yuklaydi (bor fayl yangilanadi). Havolani qaytaradi."""
-    import gc
     import os
+    import health
     import shutil
     import tempfile
     import gdrive
@@ -1485,11 +1512,8 @@ async def drive_sync_thread(thread_id: str, info: dict | None = None) -> str:
     path = os.path.join(tmp, "chat.html")
     try:
         async with _drive_lock:
-            data, _, _ = await export_html(thread_id)
-            with open(path, "wb") as f:
-                f.write(data)
-            del data
-            gc.collect()
+            await _render_to_file(thread_id, path)
+            health.trim_memory()
             name = drive_file_name(info)
             try:
                 res = await gdrive.upload(name, mime="text/html", file_id=info.get("drive_file_id"),
@@ -1502,7 +1526,7 @@ async def drive_sync_thread(thread_id: str, info: dict | None = None) -> str:
                                           parent=await _drive_dir(fresh=True), path=path)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-        gc.collect()
+        health.trim_memory()
     link = res.get("webViewLink") or f"https://drive.google.com/file/d/{res['id']}/view"
     await storage.ig_drive_done(thread_id, changed, res["id"], link)
     return link
@@ -1598,14 +1622,15 @@ async def _download(url: str, limit: int = 0, on_progress=None) -> tuple[bytes, 
                 total = int(r.headers.get("content-length") or 0)
             except ValueError:
                 total = 0
-            buf = bytearray()
+            buf, got = io.BytesIO(), 0        # getvalue() nusxa olmaydi (bytearray -> bytes esa 2x xotira)
             async for chunk in r.aiter_bytes():
-                buf += chunk
-                if len(buf) > limit:
+                got += len(chunk)
+                if got > limit:
                     raise ValueError(f"fayl juda katta (>{limit / 1024 / 1024:.0f} MB)")
+                buf.write(chunk)
                 if on_progress:
-                    on_progress(len(buf), total)
-            return bytes(buf), mime
+                    on_progress(got, total)
+            return buf.getvalue(), mime
 
 
 def _ext(kind: str, mime: str) -> str:
@@ -2605,21 +2630,33 @@ def _media_block(d: dict, blob: tuple[bytes, str] | None) -> str:
     return "".join(out)
 
 
+def _pick_embed(docs: list[dict], sizes: dict[str, int], budget: int) -> list[str]:
+    """HTML ichiga joylanadigan fayllar (msg_id) — budjetga sig'guncha. Hammasi sig'masa: avval o'chirilgan
+    va bir martalik media (boshqa joyda qolmagan), keyin yangilari."""
+    picked = []
+    for d in sorted(docs, key=lambda x: (not (x.get("deleted") or x.get("view_once")), -(x.get("date") or 0))):
+        size = sizes.get(d["msg_id"])
+        if size is not None and size <= budget:
+            budget -= size
+            picked.append(d["msg_id"])
+    return picked
+
+
 def build_html(info: dict, docs: list[dict], media: dict[str, tuple[bytes, str]]) -> str:
     """Instagram yozishmasining o'z ko'rinishidagi HTML sahifasi (rasm, video, ovoz ichida ochiladi)."""
+    return "".join(_iter_html(info, docs, media))
+
+
+def _iter_html(info: dict, docs: list[dict], media: dict[str, tuple[bytes, str]]):
+    """build_html bo'laklab — katta chatni butun sahifani xotirada yig'masdan faylga yozish uchun."""
     tz = ZoneInfo(config.TIMEZONE)
     title = info.get("title") or str(info.get("thread_id") or "")
     users = [u for u in (info.get("usernames") or []) if u]
     group = bool(info.get("group"))
     n_del = sum(1 for d in docs if d.get("deleted"))
     n_once = sum(1 for d in docs if d.get("view_once"))
-    # Hammasi sig'masa: avval o'chirilgan va bir martalik media (boshqa joyda qolmagan), keyin yangilari
-    budget, embed = config.IG_HTML_MEDIA_MB * 1024 * 1024, {}
-    for d in sorted(docs, key=lambda x: (not (x.get("deleted") or x.get("view_once")), -(x.get("date") or 0))):
-        blob = media.get(d["msg_id"])
-        if blob and len(blob[0]) <= budget:
-            budget -= len(blob[0])
-            embed[d["msg_id"]] = blob
+    sizes = {mid: len(blob[0]) for mid, blob in media.items()}
+    embed = {mid: media[mid] for mid in _pick_embed(docs, sizes, config.IG_HTML_MEDIA_MB * 1024 * 1024)}
     who = f"@{users[0]}" if users else ""
     sub = [_esc(who), f"{len(docs)} ta xabar"]
     if n_del:
@@ -2639,8 +2676,10 @@ def build_html(info: dict, docs: list[dict], media: dict[str, tuple[bytes, str]]
     ]
     if not docs:
         out.append("<p class='empty'>Bu chatda hali arxivlangan xabar yo‘q.</p>")
+    yield "".join(out)
     day = None
     for d in docs:
+        out = []
         dkey = _fmt(d.get("date"), "%d.%m.%Y", tz)
         if dkey != day:
             day = dkey
@@ -2670,27 +2709,58 @@ def build_html(info: dict, docs: list[dict], media: dict[str, tuple[bytes, str]]
         side = "out" if d.get("out") else "in"
         cls = "msg del" if d.get("deleted") else "msg"
         out.append(f"<div class='row {side}'><div class='{cls}'>{''.join(parts)}</div></div>")
+        yield "".join(out)
     made = datetime.now(tz).strftime("%d.%m.%Y %H:%M")
-    out.append(f"</main><footer>Anna · Instagram arxivi · {made} da tayyorlandi</footer></body></html>")
-    return "".join(out)
+    yield f"</main><footer>Anna · Instagram arxivi · {made} da tayyorlandi</footer></body></html>"
 
 
 def _fmt(ts: float | None, pattern: str, tz) -> str:
     return datetime.fromtimestamp(ts, tz).strftime(pattern) if ts else ""
 
 
-async def export_html(thread_id: str) -> tuple[bytes, str, int]:
+async def _load_for_html(thread_id: str) -> tuple[dict, list[dict], dict[str, tuple[bytes, str]]]:
+    """Chat ma'lumoti, xabarlari va HTML'ga sig'adigan fayllar. Bazadan faqat budjetga sig'adigan fayllar
+    o'qiladi — aks holda rasmi ko'p chatda yuzlab MB xotiraga yuklanib, server dasturni o'ldirardi."""
     info = await storage.ig_chat_get(thread_id) or {"thread_id": thread_id}
     docs = await storage.ig_archive_export(thread_id, config.ARCHIVE_EXPORT_LIMIT)
+    media: dict[str, tuple[bytes, str]] = {}
     try:
-        media = await storage.ig_media_get(thread_id, [d["msg_id"] for d in docs if d.get("media_saved")])
+        saved = [d for d in docs if d.get("media_saved")]
+        sizes = {d["msg_id"]: int(d["media_size"]) for d in saved if d.get("media_size")}
+        unknown = [d["msg_id"] for d in saved if d["msg_id"] not in sizes]
+        if unknown:                     # eski yozuvlarda hajm yo'q — faylning o'zini o'qimasdan so'raymiz
+            sizes.update(await storage.ig_media_sizes(thread_id, unknown))
+        picked = _pick_embed(docs, sizes, config.IG_HTML_MEDIA_MB * 1024 * 1024)
+        media = await storage.ig_media_get(thread_id, picked)
     except Exception:
         log.exception("Instagram arxividagi media o'qilmadi")
-        media = {}
-    page = build_html(info, docs, media)
+    return info, docs, media
+
+
+def _html_name(info: dict, thread_id: str) -> str:
     title = info.get("title") or thread_id
     name = re.sub(r"[^\w\-]+", "_", title, flags=re.UNICODE).strip("_")[:40] or "chat"
-    return page.encode("utf-8"), f"instagram_{name}.html", len(docs)
+    return f"instagram_{name}.html"
+
+
+async def export_html(thread_id: str) -> tuple[bytes, str, int]:
+    info, docs, media = await _load_for_html(thread_id)
+    data = await asyncio.to_thread(lambda: build_html(info, docs, media).encode("utf-8"))
+    return data, _html_name(info, thread_id), len(docs)
+
+
+async def _render_to_file(thread_id: str, path: str) -> int:
+    """Chat HTML'ini butun sahifani xotirada yig'masdan to'g'ridan-to'g'ri faylga yozadi. Xabarlar soni."""
+    info, docs, media = await _load_for_html(thread_id)
+    n = len(docs)
+
+    def _write() -> None:
+        with open(path, "w", encoding="utf-8", buffering=65536) as f:
+            for chunk in _iter_html(info, docs, media):
+                f.write(chunk)
+
+    await asyncio.to_thread(_write)
+    return n
 
 
 def describe() -> str:

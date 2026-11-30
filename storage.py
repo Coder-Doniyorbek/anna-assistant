@@ -1107,9 +1107,23 @@ async def ig_media_save(thread_id: str, msg_id: str, data: bytes, mime: str) -> 
 
 
 async def ig_media_get(thread_id: str, msg_ids: list[str]) -> dict[str, tuple[bytes, str]]:
-    """{msg_id: (fayl, mime)} — HTML yasashda ishlatiladi."""
-    rows = await _get_db().ig_media.find({"thread_id": thread_id, "msg_id": {"$in": msg_ids}}).to_list()
-    return {r["msg_id"]: (bytes(r["data"]), r.get("mime") or "application/octet-stream") for r in rows}
+    """{msg_id: (fayl, mime)} — HTML yasashda ishlatiladi. Faqat so'ralgan fayllar olinadi (xotirani
+    tejash uchun ro'yxat oldindan budjet bo'yicha qisqartiriladi). Binary — bytes'ning o'zi, nusxa olinmaydi."""
+    out: dict[str, tuple[bytes, str]] = {}
+    if not msg_ids:
+        return out
+    async for r in _get_db().ig_media.find({"thread_id": thread_id, "msg_id": {"$in": msg_ids}}):
+        out[r["msg_id"]] = (r["data"], r.get("mime") or "application/octet-stream")
+    return out
+
+
+async def ig_media_sizes(thread_id: str, msg_ids: list[str]) -> dict[str, int]:
+    """{msg_id: hajm} — fayllarning o'zini o'qimasdan (budjetni hisoblash uchun)."""
+    if not msg_ids:
+        return {}
+    rows = await _get_db().ig_media.find({"thread_id": thread_id, "msg_id": {"$in": msg_ids}},
+                                         {"msg_id": 1, "size": 1}).to_list()
+    return {r["msg_id"]: int(r.get("size") or 0) for r in rows}
 
 
 async def ig_media_set(thread_id: str, msg_id: str, **fields) -> None:

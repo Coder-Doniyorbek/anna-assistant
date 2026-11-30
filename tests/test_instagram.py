@@ -180,7 +180,11 @@ class FakeIgStorage:
         self.media[(tid, mid)] = (bytes(data), mime)
 
     async def ig_media_get(self, tid, msg_ids):
+        self.media_asked = list(msg_ids)
         return {mid: blob for (t, mid), blob in self.media.items() if t == tid and mid in msg_ids}
+
+    async def ig_media_sizes(self, tid, msg_ids):
+        return {mid: len(b) for (t, mid), (b, _) in self.media.items() if t == tid and mid in msg_ids}
 
     async def ig_media_set(self, tid, mid, **fields):
         if (tid, mid) in self.archive:

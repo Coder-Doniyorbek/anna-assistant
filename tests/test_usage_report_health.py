@@ -147,11 +147,35 @@ def test_memory_alert_once_per_hour(fake_storage, monkeypatch):
     m = health.Monitor(FakeUser(), alert)
     run(m.check_once())
     run(m.check_once())                                  # bir soat ichida takrorlanmaydi
-    assert len(alerts) == 1 and "450 MB" in alerts[0] and "IG_SYNC_LIMIT" in alerts[0]
+    assert len(alerts) == 1 and "450 MB" in alerts[0] and "MALLOC_ARENA_MAX" in alerts[0]
     assert m.memory == 450.0
     m._mem_alert = 0.0                                   # bir soat o'tdi
     run(m.check_once())
     assert len(alerts) == 2
+
+
+def test_memory_trimmed_before_alert(fake_storage, monkeypatch):
+    """Avval o'zimiz tozalaymiz; xotira pasaysa — ogohlantirish yuborilmaydi."""
+    async def key_ok():
+        return None
+
+    monkeypatch.setattr(ai, "check_key", key_ok)
+    readings = iter([450.0, 250.0])
+    monkeypatch.setattr(health, "memory_mb", lambda: next(readings))
+    trims = []
+    monkeypatch.setattr(health, "trim_memory", lambda: trims.append(1))
+    alerts = []
+
+    async def alert(text):
+        alerts.append(text)
+
+    m = health.Monitor(FakeUser(), alert)
+    run(m.check_once())
+    assert trims == [1] and alerts == [] and m.memory == 250.0
+
+
+def test_trim_memory_is_safe():
+    health.trim_memory()                                 # Windows'da libc yo'q — xato bermasligi kerak
 
 
 def test_memory_below_limit_is_quiet(fake_storage, monkeypatch):

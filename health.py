@@ -37,6 +37,18 @@ def memory_mb() -> float:
         return 0.0
 
 
+def trim_memory() -> None:
+    """Og'ir ishdan keyin bo'shagan xotirani tizimga qaytaradi: gc + glibc malloc_trim (Linux).
+    Python/glibc bo'shatilgan xotirani o'zida ushlab turadi — busiz RSS cho'qqidan pastga tushmaydi."""
+    import gc
+    gc.collect()
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass                        # Windows/macOS yoki musl — shunchaki o'tkazib yuboramiz
+
+
 def memory_note() -> str:
     mb = memory_mb()
     return f"{mb:.0f} MB" if mb else "aniqlanmadi"
@@ -77,15 +89,24 @@ class Monitor:
         """Xotira chegaraga yaqinlashsa ogohlantiradi: server dasturni jim o'ldirib qayta ishga tushiradi."""
         import time
         self.memory = memory_mb()
-        if self.memory < MEMORY_WARN_MB or time.time() - self._mem_alert < MEMORY_ALERT_EVERY:
+        if self.memory < MEMORY_WARN_MB:
+            return
+        before = self.memory
+        trim_memory()                   # avval o'zimiz tozalab ko'ramiz — ko'pincha shuning o'zi yetadi
+        self.memory = memory_mb() or before
+        if self.memory < MEMORY_WARN_MB:
+            log.info("Xotira tozalandi: %.0f -> %.0f MB", before, self.memory)
+            return
+        if time.time() - self._mem_alert < MEMORY_ALERT_EVERY:
             return
         self._mem_alert = time.time()
         log.warning("Xotira sarfi yuqori: %.0f MB", self.memory)
         await self._safe_alert(
-            f"🧠 Xotira sarfi yuqori: {self.memory:.0f} MB.\n"
+            f"🧠 Xotira sarfi yuqori: {self.memory:.0f} MB (avtomatik tozalashdan keyin ham).\n"
             "Server chegarasi (masalan Render bepul tarifi — 512 MB) oshsa, dastur logga xato yozmasdan "
-            "qayta ishga tushadi. Yengillashtirish: .env da IG_SYNC_LIMIT ni kamaytiring (masalan 300), "
-            "ARCHIVE_SYNC_LIMIT ni kamaytiring yoki INSTAGRAM_ENABLED=false qiling.")
+            "qayta ishga tushadi. Yengillashtirish: serverda MALLOC_ARENA_MAX=2 muhit o'zgaruvchisini "
+            "qo'ying, .env da IG_HTML_MEDIA_MB ni kamaytiring (masalan 20); oxirgi chora — "
+            "INSTAGRAM_ENABLED=false.")
 
     async def check_once(self) -> dict[str, str | None]:
         self.round += 1
