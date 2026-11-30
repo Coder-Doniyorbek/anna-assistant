@@ -187,3 +187,30 @@ def test_cookie_file_finds_render_secret_even_if_env_points_elsewhere(monkeypatc
     monkeypatch.setattr(youtube, "SECRET_COOKIES", str(secret))
     monkeypatch.setattr(config, "BASE_DIR", tmp_path / "boshqa")
     assert youtube.cookie_file() == str(secret)
+
+
+def test_cookie_from_b64_env(monkeypatch, tmp_path):
+    import base64
+    monkeypatch.setattr(config, "YT_COOKIES", "")
+    monkeypatch.setattr(youtube, "SECRET_DIR", str(tmp_path / "secrets"))
+    monkeypatch.setattr(youtube, "SECRET_COOKIES", str(tmp_path / "secrets" / "cookies.txt"))
+    monkeypatch.setattr(config, "BASE_DIR", tmp_path / "loyiha")
+    monkeypatch.setattr(youtube, "_TEMP_COOKIES", str(tmp_path / "tmp.txt"))
+    monkeypatch.setattr(youtube, "_b64_written", "")
+    text = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tabc\n"
+    b64 = base64.b64encode(text.encode()).decode()
+    monkeypatch.setattr(config, "YT_COOKIES_B64", b64[:20] + "\n " + b64[20:])   # bo'sh joy/qator bo'lsa ham
+    path = youtube.cookie_file()
+    assert path == str(tmp_path / "tmp.txt") and open(path, encoding="utf-8").read() == text
+
+
+def test_cookie_any_name_in_secret_dir(monkeypatch, tmp_path):
+    secrets = tmp_path / "secrets"
+    secrets.mkdir()
+    (secrets / "www.youtube.com_cookies.txt").write_text("x")
+    monkeypatch.setattr(config, "YT_COOKIES", "")
+    monkeypatch.setattr(youtube, "SECRET_DIR", str(secrets))
+    monkeypatch.setattr(youtube, "SECRET_COOKIES", str(secrets / "cookies.txt"))
+    monkeypatch.setattr(config, "BASE_DIR", tmp_path / "loyiha")
+    assert "www.youtube.com_cookies.txt" in youtube.cookie_sources()[-1]
+    assert youtube.cookie_file()

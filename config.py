@@ -187,6 +187,8 @@ IG_HTML_MEDIA_MB = _int("IG_HTML_MEDIA_MB", 40)        # bitta HTML faylga joyla
 YT_ENABLED = _bool("YT_ENABLED", True)
 YT_MAX_MB = _int("YT_MAX_MB", 2000)         # Telegram bot yubora oladigan eng katta fayl (2 GB)
 YT_COOKIES = _path(_str("YT_COOKIES")) if _str("YT_COOKIES") else ""   # ixtiyoriy: cookies.txt (YouTube «bot emasligingizni tasdiqlang» desa)
+# Fayl o'rniga: cookies.txt ning base64 ko'rinishi (Render Environment'ga bitta qator bo'lib qo'yiladi)
+YT_COOKIES_B64 = _str("YT_COOKIES_B64")
 YT_PROXY = _str("YT_PROXY")                 # ixtiyoriy: http://user:pass@host:port
 
 

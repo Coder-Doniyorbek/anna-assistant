@@ -224,23 +224,61 @@ def _js_runtimes() -> dict:
 
 
 # Render → Environment → Secret Files ga «cookies.txt» yuklansa, shu yerda paydo bo'ladi
-SECRET_COOKIES = "/etc/secrets/cookies.txt"
+SECRET_DIR = "/etc/secrets"
+SECRET_COOKIES = f"{SECRET_DIR}/cookies.txt"
+_TEMP_COOKIES = os.path.join(tempfile.gettempdir(), "anna_yt_cookies.txt")
+_b64_written = ""             # YT_COOKIES_B64 dan yozilgan fayl (har chaqiruvda qayta yozilmasin)
+
+
+def _cookie_like(folder: str) -> list[str]:
+    """Papkadagi nomida «cookie» bor .txt fayllar (www.youtube.com_cookies.txt kabi nomlar ham)."""
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [os.path.join(folder, n) for n in names if "cookie" in n.lower() and n.lower().endswith(".txt")]
+
+
+def _from_b64() -> str:
+    """YT_COOKIES_B64 — cookies.txt ning base64 ko'rinishi (Render Environment'ga bitta qator bo'lib qo'yiladi)."""
+    global _b64_written
+    raw = config.YT_COOKIES_B64
+    if not raw:
+        return ""
+    if _b64_written and os.path.isfile(_b64_written):
+        return _b64_written
+    import base64
+    try:
+        text = base64.b64decode("".join(raw.split()), validate=False).decode("utf-8")
+    except Exception:
+        log.warning("YT_COOKIES_B64 o'qilmadi — base64 matn to'liq nusxalanmagan bo'lishi mumkin")
+        return ""
+    with open(_TEMP_COOKIES, "w", encoding="utf-8") as f:
+        f.write(text)
+    _b64_written = _TEMP_COOKIES
+    return _TEMP_COOKIES
+
+
+def cookie_sources() -> list[str]:
+    """Cookie fayli qidiriladigan joylar (tartib bo'yicha)."""
+    out = [config.YT_COOKIES,
+           # Render'da .env dagi «YT_COOKIES=cookies.txt» qolib ketsa ham Secret File topilsin
+           f"{SECRET_DIR}/{os.path.basename(config.YT_COOKIES)}" if config.YT_COOKIES else "",
+           SECRET_COOKIES, str(config.BASE_DIR / "cookies.txt")]
+    out += _cookie_like(SECRET_DIR) + _cookie_like(str(config.BASE_DIR))
+    return [p for p in out if p]
 
 
 def cookie_file() -> str:
-    """YouTube cookie fayli: YT_COOKIES, bo'lmasa Render Secret File yoki loyiha papkasidagi cookies.txt.
+    """YouTube cookie fayli: YT_COOKIES, Render Secret File, loyiha papkasidagi cookies.txt yoki YT_COOKIES_B64.
     yt-dlp cookie'larni yangilab faylga qayta yozadi — Render'dagi fayl faqat o'qiladi, shuning uchun nusxasi
     vaqtinchalik papkaga olinadi."""
-    cands = [config.YT_COOKIES,
-             # Render'da .env dagi «YT_COOKIES=cookies.txt» qolib ketsa ham Secret File topilsin
-             f"/etc/secrets/{os.path.basename(config.YT_COOKIES)}" if config.YT_COOKIES else "",
-             SECRET_COOKIES, str(config.BASE_DIR / "cookies.txt")]
-    src = next((p for p in cands if p and os.path.isfile(p)), "")
+    src = next((p for p in cookie_sources() if os.path.isfile(p)), "")
     if not src:
-        return ""
+        return _from_b64()
     if os.access(src, os.W_OK) and not src.startswith("/etc/secrets/"):
         return src
-    dst = os.path.join(tempfile.gettempdir(), "anna_yt_cookies.txt")
+    dst = _TEMP_COOKIES
     try:
         if not os.path.isfile(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
             shutil.copyfile(src, dst)       # yangi fayl yuklangan bo'lsa — qaytadan olinadi
@@ -293,9 +331,12 @@ def explain(e: Exception) -> str:
     if "not a bot" in low or "sign in to confirm" in low:
         head = "YouTube «bot emasligingizni tasdiqlang» dedi.\n"
         if not cookie_file():
-            return head + ("🍪 Cookie fayli TOPILMADI. Render'da: Environment → Secret Files → nomi "
-                           "«cookies.txt», ichiga cookies.txt matni. Kompyuterda: cookies.txt "
-                           "loyiha papkasida bo'lsin")
+            try:
+                found = ", ".join(sorted(os.listdir(SECRET_DIR))) or "bo'sh"
+            except OSError:
+                found = "papka yo'q — Secret File qo'shilmagan"
+            return head + ("🍪 Cookie TOPILMADI. Render → Environment'ga YT_COOKIES_B64 qo'shing yoki Secret "
+                           f"Files'ga cookies.txt yuklang.\n📂 Secret Files ({SECRET_DIR}): {found}")
         return head + ("🍪 Cookie fayli topildi, lekin YouTube uni qabul qilmadi — cookie eskirgan. Inkognito "
                        "oynada YouTube'ga kirib yangi cookies.txt oling va Secret File'ni yangilang")
     if "video unavailable" in low or "has been removed" in low or "does not exist" in low:

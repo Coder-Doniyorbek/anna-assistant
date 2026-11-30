@@ -573,6 +573,8 @@ Muhim nuqtalar:
   YouTube server IP'sini tez-tez «bot emasligingizni tasdiqlang» deb to'xtatadi — buning uchun cookie kerak:
   Render → servis → **Environment → Secret Files → Add Secret File**, nomi `cookies.txt`, ichiga kompyuterdagi
   `cookies.txt` matnini to'liq qo'ying. Bot uni `/etc/secrets/cookies.txt` dan o'zi topadi (`YT_COOKIES` shart emas).
+  Yoki fayl o'rniga: Environment'ga `YT_COOKIES_B64` = cookies.txt ning base64 ko'rinishi (bitta qator).
+  Cookie topilmasa, bot xato xabarida Secret Files ichida qanday fayllar borligini yozadi.
 - **MongoDB Atlas → Network Access** da `0.0.0.0/0` ruxsat etilgan bo'lsin (Render IP'si o'zgarib turadi).
 - Environment o'zgaruvchisini saqlaganingizda Render servisni **qayta ishga tushiradi** — logda ketma-ket
   `Instance restarted` ko'rinsa, odatda sababi shu (xato emas).
