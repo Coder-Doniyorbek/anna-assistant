@@ -190,6 +190,11 @@ YT_COOKIES = _path(_str("YT_COOKIES")) if _str("YT_COOKIES") else ""   # ixtiyor
 # Fayl o'rniga: cookies.txt ning base64 ko'rinishi (Render Environment'ga bitta qator bo'lib qo'yiladi)
 YT_COOKIES_B64 = _str("YT_COOKIES_B64")
 YT_PROXY = _str("YT_PROXY")                 # ixtiyoriy: http://user:pass@host:port
+# ☁️ Server xotirasi kam bo'lsa (Render 512 MB): YouTube GitHub Actions'da yuklanadi (yt_remote.py, yt_worker.py).
+# Token — GitHub → Settings → Developer settings → Fine-grained tokens, faqat shu repo, «Actions: Read and write»
+YT_GITHUB_TOKEN = _str("YT_GITHUB_TOKEN")                                  # maxfiy!
+YT_GITHUB_REPO = _str("YT_GITHUB_REPO", "Xusanbek0039/anna_assistant_robot")
+YT_GITHUB_REF = _str("YT_GITHUB_REF", "main")
 
 
 # --- Haftalik chat hisoboti ---

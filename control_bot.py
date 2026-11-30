@@ -36,6 +36,7 @@ import tg_login
 import voicelab
 import weekly
 import youtube
+import yt_remote
 from config import OWNER_TAKEOVER_MINUTES
 
 log = logging.getLogger("bot")
@@ -949,16 +950,20 @@ async def _download_ig_links(event, links: list) -> None:
 
 # ---------- ▶️ YouTube ----------
 async def _yt_card(event, vid: str, force: bool = False) -> None:
-    """Video kartochkasi: muqova, nom, kanal, davomiylik va sifat tugmalari."""
-    if youtube.yt_dlp is None:
+    """Video kartochkasi: muqova, nom, kanal, davomiylik va sifat tugmalari.
+    ☁️ YT_GITHUB_TOKEN bo'lsa — yengil kartochka (Deno'siz), yuklash GitHub serverida (yt_remote.py)."""
+    remote = yt_remote.enabled()
+    if youtube.yt_dlp is None and not remote:
         await event.respond("❌ YouTube'dan yuklash uchun yt-dlp kerak:\n"
                             "<code>pip install -U \"yt-dlp[default]\"</code>", parse_mode="html")
         return
+    if force:
+        youtube._cache.pop(vid, None)
     bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "▶️ YouTube'dan ma'lumot olinmoqda",
                                        theme="youtube")
     async with bar:
         try:
-            video = await youtube.probe(vid, force)
+            video = await (yt_remote.probe(vid) if remote else youtube.probe(vid, force))
         except Exception as e:
             log.warning("YouTube ma'lumoti olinmadi: %s", e)
             await bar.finish(f"❌ {html.escape(youtube.explain(e))}", event, send_long)
@@ -973,8 +978,26 @@ async def _yt_card(event, vid: str, force: bool = False) -> None:
                                    link_preview=False)
 
 
+async def _yt_remote_download(vid: str, key: str) -> None:
+    """☁️ GitHub serveriga buyruq: «⏳» xabarini GitHub'dagi ishchi jonli yangilab turadi va natijani yuboradi."""
+    cached = youtube._cache.get(vid)
+    choice = cached.choice(key) if cached else None
+    label = choice.label if choice else key
+    title = html.escape((cached.title if cached else vid)[:120], quote=False)
+    msg = await ctx.bot.send_message(
+        ctx.owner_id, f"⏳ {label} — GitHub serveriga yuborildi, navbat kutilmoqda...\n▶️ <i>{title}</i>\n"
+                      "☁️ <i>Odatda 20–60 soniyada boshlanadi</i>", parse_mode="html")
+    try:
+        await yt_remote.dispatch(vid, key, ctx.owner_id, msg.id)
+    except RuntimeError as e:
+        await msg.edit(f"❌ {html.escape(str(e), quote=False)}", parse_mode="html")
+
+
 async def _yt_download(event, vid: str, key: str) -> None:
     """Tanlangan sifatni yuklab, Telegram'ga yuboradi — butun jarayon jonli ko'rsatkichda."""
+    if yt_remote.enabled():
+        await _yt_remote_download(vid, key)
+        return
     cached = youtube._cache.get(vid)
     choice = cached.choice(key) if cached else None
     audio = bool(choice and choice.audio_only)
@@ -2567,7 +2590,7 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             await event.answer("🔄 Tekshirilmoqda...")
             await _yt_card(event, vid, force=True)
         elif action == "d" and vid and key:
-            if youtube.busy(vid, key):
+            if youtube.busy(vid, key) or (yt_remote.enabled() and yt_remote.recently_sent(vid, key)):
                 await event.answer("⏳ Bu allaqachon yuklanmoqda")
                 return
             cached = youtube._cache.get(vid)

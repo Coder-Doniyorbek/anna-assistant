@@ -41,6 +41,7 @@ CACHE_MAX = 40
 # Bir vaqtda bittadan: YouTube tekshiruvini yechadigan Deno ~250 MB xotira oladi — ikkitasi serverni yiqitadi
 PARALLEL = 1
 JS_NEED_MB = 300              # Deno + yt-dlp uchun kerak bo'ladigan bo'sh xotira (o'lchangan: ~250 + ~50 MB)
+TG_FILE_MB = 49               # GitHub serveridan Telegram Bot API orqali yuboriladigan eng katta fayl (cheklov 50 MB)
 STANDARD = (144, 240, 360, 480, 720, 1080, 1440, 2160, 4320)
 QUALITY_NAMES = {1440: "2K", 2160: "4K", 4320: "8K"}
 AUDIO = {                     # tanlov -> (tugma nomi, kbps; 0 = asl sifat)
@@ -236,9 +237,22 @@ class Video:
     live: bool = False
     choices: list[Choice] = field(default_factory=list)
     fetched: float = field(default_factory=time.time)
+    remote: bool = False      # ☁️ GitHub serverida yuklanadi (yt_remote.py) — hajmlar oldindan noma'lum
 
     def choice(self, key: str) -> Choice | None:
         return next((c for c in self.choices if c.key == key), None)
+
+    def nearest(self, key: str) -> Choice | None:
+        """Tanlangan sifat yoki (videoda bo'lmasa) eng yaqin pastrog'i; pastrog'i ham bo'lmasa — eng pasti."""
+        if exact := self.choice(key):
+            return exact
+        if not key.isdigit():
+            return None
+        videos = [c for c in self.choices if not c.audio_only and c.key.isdigit()]
+        lower = [c for c in videos if int(c.key) <= int(key)]
+        if lower:
+            return max(lower, key=lambda c: int(c.key))
+        return min(videos, key=lambda c: int(c.key), default=None)
 
 
 _cache: dict[str, Video] = {}
@@ -493,6 +507,9 @@ def card(video: Video) -> tuple[str, list[list[tuple[str, str]]]]:
     audios = [c for c in video.choices if c.audio_only]
     if not video.choices:
         lines.append("\n😔 Yuklab olinadigan format topilmadi.")
+    elif video.remote:
+        lines.append("\n<b>Sifatni tanlang</b> 👇\n☁️ GitHub serverida tayyorlanadi (~1 daqiqa). Videoda bu sifat "
+                     f"bo'lmasa — eng yaqin pastrog'i. {TG_FILE_MB} MB gacha — fayl, kattasi — Google Drive havolasi.")
     else:
         lines.append("\n<b>Sifatni tanlang</b> 👇 (hajmi taxminiy)")
         if any(too_big(c) for c in video.choices):

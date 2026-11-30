@@ -465,6 +465,27 @@ yt-dlp'ni yangilang.
 | `YT_COOKIES` | — | `cookies.txt` yo'li: YouTube «bot emasligingizni tasdiqlang» desa yoki yosh cheklovli videolar uchun |
 | `YT_PROXY` | — | `http://login:parol@ip:port` |
 
+### ☁️ Render'da: YouTube GitHub serverida (bepul)
+
+YouTube har videoda JavaScript tekshiruvini so'raydi; uni yechadigan Deno **~250 MB** xotira oladi — Render bepul
+tarifi (512 MB) ko'tarolmaydi (bot yiqilib, qayta ishga tushadi). Shuning uchun `YT_GITHUB_TOKEN` berilsa:
+
+1. Kartochka Deno'siz chiqadi (YouTube oEmbed: nom, kanal, muqova) — bir zumda.
+2. Sifat tanlanganda bot GitHub Actions'ga buyruq beradi (`.github/workflows/youtube.yml` → `yt_worker.py`).
+3. GitHub serveri videoni yuklaydi va «⏳» xabarini jonli yangilab turadi (foiz, hajm, tezlik).
+4. **49 MB gacha** — fayl Telegram'ga keladi; **kattasi** — Google Drive'ning `YouTube/` papkasiga, botga havolasi.
+   Videoda tanlangan sifat bo'lmasa — eng yaqin pastrog'i yuboriladi.
+
+Sozlash (bir marta):
+1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate**:
+   *Repository access* — faqat shu repo; *Permissions → Actions* — **Read and write**.
+2. Render → Environment: `YT_GITHUB_TOKEN` = shu token.
+3. Kompyuterda: `python yt_github_setup.py` — bot tokeni, YouTube cookie va Google Drive kalitlarini GitHub
+   Secrets'ga qo'yadi (qiymatlar ekranga chiqmaydi). Cookie yangilansa — shu buyruqni qayta ishga tushiring.
+
+Repo ochiq bo'lsa Actions bepul va cheklovsiz; loglarda faqat video id, sifat va chat id ko'rinadi — maxfiy
+kalitlarni GitHub yashiradi.
+
 ## 6.4. 👥 Guruhlar — xabarlarni klonlash
 
 Botda **👥 Guruhlar** tugmasi (yoki `/guruhlar`) — akkauntingiz a'zo bo'lgan guruhlar ro'yxati chiqadi (kanallar
