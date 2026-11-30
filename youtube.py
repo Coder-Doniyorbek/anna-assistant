@@ -231,7 +231,10 @@ def cookie_file() -> str:
     """YouTube cookie fayli: YT_COOKIES, bo'lmasa Render Secret File yoki loyiha papkasidagi cookies.txt.
     yt-dlp cookie'larni yangilab faylga qayta yozadi — Render'dagi fayl faqat o'qiladi, shuning uchun nusxasi
     vaqtinchalik papkaga olinadi."""
-    cands = [config.YT_COOKIES] if config.YT_COOKIES else [SECRET_COOKIES, str(config.BASE_DIR / "cookies.txt")]
+    cands = [config.YT_COOKIES,
+             # Render'da .env dagi «YT_COOKIES=cookies.txt» qolib ketsa ham Secret File topilsin
+             f"/etc/secrets/{os.path.basename(config.YT_COOKIES)}" if config.YT_COOKIES else "",
+             SECRET_COOKIES, str(config.BASE_DIR / "cookies.txt")]
     src = next((p for p in cands if p and os.path.isfile(p)), "")
     if not src:
         return ""
@@ -288,8 +291,13 @@ def explain(e: Exception) -> str:
     if "sign in to confirm your age" in low or "age-restricted" in low:
         return "Video yosh cheklovli — .env da YT_COOKIES (cookies.txt) ko'rsatilsa ochiladi"
     if "not a bot" in low or "sign in to confirm" in low:
-        return ("YouTube «bot emasligingizni tasdiqlang» dedi — brauzerdan cookies.txt eksport qilib "
-                ".env da YT_COOKIES ga yozing")
+        head = "YouTube «bot emasligingizni tasdiqlang» dedi.\n"
+        if not cookie_file():
+            return head + ("🍪 Cookie fayli TOPILMADI. Render'da: Environment → Secret Files → nomi "
+                           "«cookies.txt», ichiga cookies.txt matni. Kompyuterda: cookies.txt "
+                           "loyiha papkasida bo'lsin")
+        return head + ("🍪 Cookie fayli topildi, lekin YouTube uni qabul qilmadi — cookie eskirgan. Inkognito "
+                       "oynada YouTube'ga kirib yangi cookies.txt oling va Secret File'ni yangilang")
     if "video unavailable" in low or "has been removed" in low or "does not exist" in low:
         return "Video mavjud emas (o'chirilgan yoki sizning mamlakatingizda yopiq)"
     if "members-only" in low or "join this channel" in low:

@@ -139,7 +139,6 @@ def test_result_names(tmp_path):
 
 @pytest.mark.parametrize("msg,part", [
     ("ERROR: [youtube] x: Private video. Sign in", "yopiq"),
-    ("ERROR: [youtube] x: Sign in to confirm you're not a bot", "YT_COOKIES"),
     ("ERROR: [youtube] x: Video unavailable", "mavjud emas"),
     ("ERROR: [youtube] x: Sign in to confirm your age", "yosh"),
 ])
@@ -169,3 +168,22 @@ def test_widget_default_is_instagram():
     assert progress.WIDGET_HTML == progress.widget_html("instagram")
     assert "#ff0000" in progress.widget_html("youtube")
     assert progress.widget_html("nomalum") == progress.WIDGET_HTML
+
+
+def test_explain_bot_check_says_if_cookie_found(monkeypatch, tmp_path):
+    err = RuntimeError("ERROR: [youtube] x: Sign in to confirm you're not a bot")
+    monkeypatch.setattr(youtube, "SECRET_COOKIES", str(tmp_path / "yoq.txt"))
+    monkeypatch.setattr(config, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(config, "YT_COOKIES", "")
+    assert "TOPILMADI" in youtube.explain(err)
+    (tmp_path / "cookies.txt").write_text("# Netscape HTTP Cookie File\n")
+    assert "topildi" in youtube.explain(err) and "eskirgan" in youtube.explain(err)
+
+
+def test_cookie_file_finds_render_secret_even_if_env_points_elsewhere(monkeypatch, tmp_path):
+    secret = tmp_path / "cookies.txt"
+    secret.write_text("x")
+    monkeypatch.setattr(config, "YT_COOKIES", str(tmp_path / "yoq" / "cookies.txt"))   # .env dan qolgan yo'l
+    monkeypatch.setattr(youtube, "SECRET_COOKIES", str(secret))
+    monkeypatch.setattr(config, "BASE_DIR", tmp_path / "boshqa")
+    assert youtube.cookie_file() == str(secret)
