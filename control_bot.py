@@ -958,7 +958,7 @@ async def _yt_card(event, vid: str, force: bool = False) -> None:
     """Video kartochkasi: muqova, nom, kanal, davomiylik va sifat tugmalari.
     ☁️ YT_GITHUB_TOKEN bo'lsa — yengil kartochka (Deno'siz), yuklash GitHub serverida (yt_remote.py)."""
     remote = yt_remote.enabled()
-    if youtube.yt_dlp is None and not remote:
+    if not youtube.available() and not remote:
         await event.respond("❌ YouTube'dan yuklash uchun yt-dlp kerak:\n"
                             "<code>pip install -U \"yt-dlp[default]\"</code>", parse_mode="html")
         return

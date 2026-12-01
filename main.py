@@ -86,6 +86,8 @@ async def _archive_sync(user) -> None:
 async def main() -> None:
     # Ishga tushish bosqichlari logga yoziladi: dastur biror joyda kutib qolsa (Google Drive, boshqa nusxa,
     # Telegram), oxirgi qator qayerda to'xtaganini ko'rsatadi
+    if health.limit_malloc_arenas():
+        log.info("Xotira: glibc arenalari 2 taga cheklandi (MALLOC_ARENA_MAX=2 kabi)")
     log.info("1/6 Sozlamalar tekshirilyapti (xotira %s)", health.memory_note())
     config.require("API_ID", "API_HASH", "BOT_TOKEN", "OPENAI_API_KEY", "GOOGLE_OAUTH_CLIENT_ID",
                    "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_DRIVE_ROOT_FOLDER_ID")

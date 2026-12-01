@@ -83,6 +83,8 @@ async def run_backup() -> dict:
             os.remove(path)  # disk to'lmasin — har bir fayl yuklangach o'chiriladi
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+        import health
+        health.trim_memory()    # butun baza JSON'ga aylantirildi — bo'shagan xotira tizimga qaytsin
     removed = await cleanup(root, config.BACKUP_KEEP_DAYS, today)
     log.info("Zaxira: %d ta kolleksiya, %d ta hujjat, %.1f MB", len(names), total_docs, total_bytes / 1048576)
     return {"date": today.isoformat(), "collections": len(names), "docs": total_docs, "bytes": total_bytes,

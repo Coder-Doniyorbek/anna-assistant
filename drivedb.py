@@ -283,8 +283,12 @@ async def snapshot(db, force: bool = False) -> int:
                 await _delete_quiet(fid)
     except Exception as e:
         log.info("Eski jurnallar ro'yxati olinmadi (%s)", type(e).__name__)
-    log.info("Bazaning to'liq nusxasi Drive'ga yozildi: %d ta kolleksiya (seq %d)", len(captured), seq)
-    return len(captured)
+    count = len(captured)
+    log.info("Bazaning to'liq nusxasi Drive'ga yozildi: %d ta kolleksiya (seq %d)", count, seq)
+    del captured
+    import health
+    health.trim_memory()        # hujjatlar JSON qatorlarga aylantirildi — bo'shagan xotira tizimga qaytsin
+    return count
 
 
 async def run(db) -> None:

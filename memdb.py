@@ -10,6 +10,7 @@ Ma'lumotlar Google Drive'da saqlanadi (drivedb.py), bot ishlayotganda esa shu ye
 - Har bir o'zgarish db.pending ga yoziladi (kolleksiya -> {_id: hujjat yoki None=o'chirilgan}) —
   drivedb shuni har 30 soniyada Drive'ga jurnal qilib yuklaydi.
 """
+import asyncio
 import itertools
 import math
 import re
@@ -25,6 +26,7 @@ from pymongo.operations import DeleteMany, DeleteOne, InsertOne, ReplaceOne, Upd
 _MISSING = object()
 _LOOSE = object()          # indeks qiymati massiv/lug'at — hash qilib bo'lmaydi, har doim nomzod
 MAX_INDEX_COMBOS = 5000
+ITER_YIELD = 500           # async for: shuncha hujjatdan keyin boshqa vazifalarga navbat beriladi
 
 
 # ---------- yordamchilar ----------
@@ -297,25 +299,33 @@ class Cursor:
         self._limit = int(n or 0)
         return self
 
-    def _rows(self) -> list[dict]:
+    def _refs(self) -> list[dict]:
+        """Mos hujjatlarning o'zi (nusxa emas). Saqlangan hujjatlar joyida o'zgarmaydi — keyin nusxalash xavfsiz."""
         docs = self._coll._matching(self._flt)
         docs = _sort_docs(docs, self._sort)
         if self._skip:
             docs = docs[self._skip:]
         if self._limit:
             docs = docs[:self._limit]
-        return [_project(d, self._proj) for d in docs]
+        return docs
+
+    def _rows(self) -> list[dict]:
+        return [_project(d, self._proj) for d in self._refs()]
 
     async def to_list(self, length: int | None = None) -> list[dict]:
-        rows = self._rows()
-        return rows[:length] if length else rows
+        refs = self._refs()
+        return [_project(d, self._proj) for d in (refs[:length] if length else refs)]
 
     def __aiter__(self):
         return self._aiter()
 
     async def _aiter(self):
-        for row in self._rows():
-            yield row
+        # Bittadan nusxalanadi: butun kolleksiyani (masalan zaxira paytida) birdaniga nusxalash
+        # xotirani ikki baravar qilib yuborardi. Har ITER_YIELD hujjatda bot boshqa ishlarga ham ulguradi.
+        for i, doc in enumerate(self._refs(), 1):
+            yield _project(doc, self._proj)
+            if i % ITER_YIELD == 0:
+                await asyncio.sleep(0)
 
 
 class ListCursor:

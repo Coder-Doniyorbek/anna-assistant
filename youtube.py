@@ -13,6 +13,7 @@ JS tekshiruvi). ffmpeg bo'lmasa — faqat birlashtirish shart bo'lmagan formatla
 """
 import asyncio
 import html
+import importlib.util
 import logging
 import os
 import re
@@ -24,10 +25,22 @@ from dataclasses import dataclass, field
 
 import config
 
-try:
-    import yt_dlp
-except ImportError:          # o'rnatilmasa — havola tashlanganda bot shuni aytadi
-    yt_dlp = None
+# yt-dlp ~11 MB xotira oladi — birinchi kerak bo'lganda yuklanadi (GitHub rejimida bot uni umuman ochmaydi).
+# O'rnatilmagan bo'lsa — havola tashlanganda bot shuni aytadi.
+_YTDLP_INSTALLED = importlib.util.find_spec("yt_dlp") is not None
+yt_dlp = None
+
+
+def available() -> bool:
+    return yt_dlp is not None or _YTDLP_INSTALLED
+
+
+def _ytdlp():
+    global yt_dlp
+    if yt_dlp is None:
+        import yt_dlp as module
+        yt_dlp = module
+    return yt_dlp
 
 log = logging.getLogger("youtube")
 
@@ -427,7 +440,7 @@ def _check_memory() -> None:
 
 
 def _probe_sync(vid: str) -> dict:
-    with yt_dlp.YoutubeDL({**_base_opts(), "skip_download": True}) as ydl:
+    with _ytdlp().YoutubeDL({**_base_opts(), "skip_download": True}) as ydl:
         return ydl.extract_info(watch_url(vid), download=False) or {}
 
 
@@ -629,7 +642,7 @@ def _download_sync(video: Video, choice: Choice, out: str, bar) -> str:
             ]
     else:
         opts["merge_output_format"] = "mp4"
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with _ytdlp().YoutubeDL(opts) as ydl:
         info = ydl.extract_info(watch_url(video.id), download=True) or {}
     for item in info.get("requested_downloads") or []:
         path = item.get("filepath")
@@ -673,7 +686,7 @@ def busy(vid: str, key: str) -> bool:
 async def download(vid: str, key: str, bar=None) -> Result:
     """Tanlangan sifatda yuklaydi. Result.cleanup() ni chaqirish — chaqiruvchining ishi.
     Xato bo'lsa — odam tushunadigan matnli RuntimeError."""
-    if yt_dlp is None:
+    if not available():
         raise RuntimeError("yt-dlp o'rnatilmagan: pip install -U \"yt-dlp[default]\"")
     try:
         video = await probe(vid)

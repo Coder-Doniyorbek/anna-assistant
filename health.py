@@ -49,6 +49,24 @@ def trim_memory() -> None:
         pass                        # Windows/macOS yoki musl — shunchaki o'tkazib yuboramiz
 
 
+M_ARENA_MAX = -8            # glibc mallopt parametri (MALLOC_ARENA_MAX muhit o'zgaruvchisi bilan bir xil)
+
+
+def limit_malloc_arenas(arenas: int = 2) -> bool:
+    """glibc har bir oqim (thread) uchun alohida xotira «arenasi» ochadi va bo'shaganini qaytarmaydi —
+    asyncio.to_thread ishlatilganda RSS keraksiz o'sadi. Ishga tushishda arenalar sonini cheklaymiz
+    (serverda MALLOC_ARENA_MAX=2 qo'yish bilan bir xil). MALLOC_ARENA_MAX qo'lda berilgan bo'lsa — tegmaymiz.
+    Linux/glibc bo'lmasa (Windows, musl) — jim o'tadi. Qo'llangan bo'lsa True."""
+    import os
+    if os.environ.get("MALLOC_ARENA_MAX"):
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.CDLL("libc.so.6").mallopt(M_ARENA_MAX, arenas))
+    except Exception:
+        return False
+
+
 def memory_note() -> str:
     mb = memory_mb()
     return f"{mb:.0f} MB" if mb else "aniqlanmadi"
