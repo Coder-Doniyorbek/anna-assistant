@@ -36,6 +36,7 @@ import tg_login
 import voicelab
 import weekly
 import youtube
+import yt_look
 import yt_remote
 from config import OWNER_TAKEOVER_MINUTES
 
@@ -961,13 +962,14 @@ async def _yt_card(event, vid: str, force: bool = False) -> None:
     if force:
         youtube._cache.pop(vid, None)
     bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "▶️ YouTube'dan ma'lumot olinmoqda",
-                                       theme="youtube")
+                                       theme="youtube", meta="🔎 Video tahlil qilinmoqda")
     async with bar:
         try:
             video = await (yt_remote.probe(vid) if remote else youtube.probe(vid, force))
         except Exception as e:
             log.warning("YouTube ma'lumoti olinmadi: %s", e)
-            await bar.finish(f"❌ {html.escape(youtube.explain(e))}", event, send_long)
+            await bar.finish(yt_look.error_card(youtube.explain(e), stage=yt_look.TAHLIL,
+                                                head="Video ochilmadi"), event, send_long)
             return
     await bar.close()
     text, rows = youtube.card(video)
@@ -979,19 +981,74 @@ async def _yt_card(event, vid: str, force: bool = False) -> None:
                                    link_preview=False)
 
 
+YT_FRAME = 2.5          # navbat animatsiyasi kadri (Telegram bitta xabarni tez-tez tahrirlashni yoqtirmaydi)
+YT_POLL = 6.0           # GitHub run holati shuncha soniyada bir so'raladi
+YT_QUEUE_MAX = 240      # shuncha vaqt ichida ishchi gapirmasa — ogohlantiramiz
+_yt_watchers: set[asyncio.Task] = set()
+
+
 async def _yt_remote_download(vid: str, key: str) -> None:
-    """☁️ GitHub serveriga buyruq: «⏳» xabarini GitHub'dagi ishchi jonli yangilab turadi va natijani yuboradi."""
+    """☁️ GitHub serveriga buyruq. Ishchi gapirguncha bot «navbat» animatsiyasini o'zi chizadi
+    (yt_look — ishchi bilan bir xil uslub), keyin xabarni ishchiga topshiradi."""
     cached = youtube._cache.get(vid)
-    choice = cached.choice(key) if cached else None
-    label = choice.label if choice else key
-    title = html.escape((cached.title if cached else vid)[:120], quote=False)
+    title = (cached.title if cached else "") or vid
+    meta = f"{yt_look.key_label(key)} · ☁️ GitHub serveri"
     msg = await ctx.bot.send_message(
-        ctx.owner_id, f"⏳ {label} — GitHub serveriga yuborildi, navbat kutilmoqda...\n▶️ <i>{title}</i>\n"
-                      "☁️ <i>Odatda 20–60 soniyada boshlanadi</i>", parse_mode="html")
+        ctx.owner_id, yt_look.card("Serverga yuborilmoqda", title, meta, yt_look.NAVBAT, 0, elapsed=0),
+        parse_mode="html")
     try:
         await yt_remote.dispatch(vid, key, ctx.owner_id, msg.id)
     except RuntimeError as e:
-        await msg.edit(f"❌ {html.escape(str(e), quote=False)}", parse_mode="html")
+        await msg.edit(yt_look.error_card(str(e), title, yt_look.NAVBAT), parse_mode="html")
+        return
+    task = asyncio.create_task(_yt_queue_watch(msg, vid, key, title, meta))
+    _yt_watchers.add(task)
+    task.add_done_callback(_yt_watchers.discard)
+
+
+async def _yt_queue_watch(msg, vid: str, key: str, title: str, meta: str) -> None:
+    """Navbat animatsiyasi: spinner, kometa, taymer va GitHub run holati. Xabar matni bot oxirgi yozganidan
+    farq qilsa — ishchi gapira boshlagan, darhol to'xtaymiz. Run ishchidan oldin qulasa — ❌ va log havolasi."""
+    start, since = time.monotonic(), time.time()
+    mine, run, polled, tick = msg.message, None, 0.0, 0
+    try:
+        while True:
+            await asyncio.sleep(YT_FRAME)
+            tick += 1
+            now = time.monotonic()
+            if now - polled >= YT_POLL:
+                polled = now
+                run = await yt_remote.find_run(vid, key, since) or run
+            cur = await ctx.bot.get_messages(ctx.owner_id, ids=msg.id)
+            if cur is None or cur.message != mine:
+                return                                    # ishchi o'z qo'liga oldi (yoki xabar o'chirildi)
+            url = (run or {}).get("url") or f"https://github.com/{config.YT_GITHUB_REPO}/actions"
+            if run and run["status"] == "completed":
+                if run["conclusion"] != "success":
+                    await msg.edit(yt_look.error_card(
+                        f"GitHub serveri ishni boshlamay to'xtadi ({run['conclusion'] or 'xato'}). "
+                        "Sababini logda ko'ring.", title, yt_look.NAVBAT),
+                        parse_mode="html", buttons=[[Button.url("🔍 Logni ochish", url)]])
+                return
+            if now - start > YT_QUEUE_MAX:
+                await msg.edit(yt_look.error_card(
+                    "GitHub serveri 4 daqiqadan beri ishni boshlamadi. Navbat uzun bo'lishi mumkin — "
+                    "ish boshlansa, bu xabar o'zi yangilanadi.", title, yt_look.NAVBAT, icon="⚠️",
+                    head="Server javob bermayapti"), parse_mode="html", buttons=[[Button.url("🔍 Ochish", url)]])
+                return
+            started = bool(run and run["status"] == "in_progress")
+            card_text = yt_look.card("Server tayyorlanmoqda" if started else "Navbatda kutilmoqda",
+                                     title, meta, yt_look.TAHLIL if started else yt_look.NAVBAT, tick,
+                                     elapsed=now - start)
+            try:
+                edited = await msg.edit(card_text, parse_mode="html")
+                mine = getattr(edited, "message", None) or mine
+            except errors.MessageNotModifiedError:
+                pass
+            except errors.FloodWaitError as e:
+                await asyncio.sleep(min(e.seconds, 30))
+    except Exception as e:
+        log.info("YouTube navbat animatsiyasi to'xtadi: %s", type(e).__name__)
 
 
 async def _yt_download(event, vid: str, key: str) -> None:
@@ -1002,13 +1059,15 @@ async def _yt_download(event, vid: str, key: str) -> None:
     cached = youtube._cache.get(vid)
     choice = cached.choice(key) if cached else None
     audio = bool(choice and choice.audio_only)
+    title = (cached.title if cached else "") or vid
     bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "▶️ Tayyorlanmoqda",
-                                       action="audio" if audio else "video", theme="youtube")
+                                       action="audio" if audio else "video", theme="youtube",
+                                       title=title, meta=yt_look.key_label(key))
     async with bar:
         try:
             res = await youtube.download(vid, key, bar)
         except Exception as e:
-            await bar.finish(f"❌ {html.escape(str(e))}", event, send_long)
+            await bar.finish(yt_look.error_card(str(e), title, bar.stage), event, send_long)
             return
         try:
             c, v = res.choice, res.video
@@ -1030,7 +1089,8 @@ async def _yt_download(event, vid: str, key: str) -> None:
                                     supports_streaming=not c.audio_only, progress_callback=uploaded)
         except Exception as e:
             log.exception("YouTube fayli Telegram'ga yuborilmadi")
-            await bar.finish(f"❌ Telegram'ga yuborilmadi: {html.escape(type(e).__name__)}", event, send_long)
+            await bar.finish(yt_look.error_card(f"Telegram'ga yuborilmadi: {type(e).__name__}", title,
+                                                yt_look.YUBORISH), event, send_long)
             return
         finally:
             res.cleanup()

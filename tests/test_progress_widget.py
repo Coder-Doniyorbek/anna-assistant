@@ -107,6 +107,50 @@ def test_widget_html_avoids_unsupported_features():
     assert "TelegramWidget" in html and "chatDataChanged" in html
 
 
+def test_youtube_widget_fits_limits_and_avoids_unsupported():
+    html = progress.widget_html("youtube")
+    assert html == progress.YT_WIDGET_HTML != progress.WIDGET_HTML
+    raw = html.encode("utf-8")
+    assert len(raw) <= 32768 and len(zlib.compress(raw, 9)) <= 4096 and b"\x00" not in raw
+    for bad in ("vh", "overflow:auto", "position:sticky", "clip-path", "@font-face", "@import", ":has(",
+                "<iframe", "<video", "<audio", "<input", "fetch(", "XMLHttpRequest", "inset:"):
+        assert bad not in html, f"qo'llab-quvvatlanmaydi: {bad}"
+    assert html.count("@keyframes") >= 5 and "transition:" in html
+    assert "TelegramWidget" in html and "chatDataChanged" in html
+    for step in ("Navbat", "Tahlil", "Yuklash", "Ishlov", "Yuborish"):
+        assert f"<div>{step}</div>" in html
+
+
+def test_youtube_chat_data_has_stage_and_name():
+    data = json.loads(progress.widget_data("🎬 yuklanmoqda", 0.3, stage=2, name="Qo'shiq"))
+    assert data == {"t": "🎬 yuklanmoqda", "n": "Qo'shiq", "s": 2, "p": 30}
+    long = progress.widget_data("t" * 2000, 0.3, "z" * 50, "e" * 50, stage=2, name="n" * 500)
+    assert len(long.encode()) <= progress.CHAT_DATA_MAX
+
+
+def test_youtube_widget_sent_with_stage():
+    client, event = FakeClient(), FakeEvent()
+    bar = run(progress.open_progress(client, 7, event, "▶️ YouTube'dan ma'lumot olinmoqda", theme="youtube",
+                                     title="Qo'shiq"))
+    media = client.sends[0]
+    assert media.html == progress.YT_WIDGET_HTML
+    assert json.loads(media.chat_data) == {"t": "▶️ YouTube'dan ma'lumot olinmoqda", "n": "Qo'shiq", "s": 1}
+    bar.set("📤 Telegram'ga yuborilmoqda", 0.5)
+    run(bar.render())
+    assert json.loads(client.edits[-1].chat_data)["s"] == 4
+
+
+def test_youtube_text_mode_uses_premium_card():
+    client, event = FakeClient(send_fails=True), FakeEvent()
+    bar = run(progress.open_progress(client, 7, event, "▶️ Tayyorlanmoqda", theme="youtube",
+                                     title="Qo'shiq", meta="🎵 MP3 320 kbps"))
+    assert bar.widget is False and "▶️ <i>Qo'shiq</i>" in event.sent[0][0] and event.sent[0][1] == {"parse_mode": "html"}
+    bar.set("🎵 Audio yuklanmoqda", 0.5, done=5, total=10)
+    run(bar.render())
+    text, kw = bar.msg.edits[-1]
+    assert kw == {"parse_mode": "html"} and "<b>Yuklash</b>" in text and " · 50%" in text
+
+
 @pytest.mark.parametrize("text,fraction,size,extra", [
     ("🎬 video yuklanmoqda", 0.52, "6.2 / 12.0 MB", "4.2 MB/s · ~2 s"),
     ("3/10 🖼 rasm yuklanmoqda — juda uzun nom " * 3, 1.0, "999.9 MB / 999.9 MB",

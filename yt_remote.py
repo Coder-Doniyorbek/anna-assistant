@@ -14,6 +14,7 @@ import html
 import logging
 import re
 import time
+from datetime import datetime
 
 import httpx
 
@@ -70,6 +71,42 @@ async def probe(vid: str) -> youtube.Video:
     return video
 
 
+def _headers() -> dict:
+    return {"Authorization": f"Bearer {config.YT_GITHUB_TOKEN}", "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "anna-assistant-bot"}
+
+
+def run_title(vid: str, key: str) -> str:
+    """Workflow'dagi run-name bilan bir xil: «YouTube {vid} · {key}»."""
+    return f"YouTube {vid} · {key}"
+
+
+async def find_run(vid: str, key: str, since: float) -> dict | None:
+    """Shu buyruqning GitHub run'i: {"status", "conclusion", "url"}. Topilmasa yoki xato bo'lsa — None.
+    since — buyruq yuborilgan vaqt (unix); soatlar farqi uchun 60 s zaxira."""
+    url = f"https://api.github.com/repos/{config.YT_GITHUB_REPO}/actions/workflows/{WORKFLOW}/runs"
+    try:
+        async with httpx.AsyncClient(timeout=15) as c:
+            r = await c.get(url, params={"event": "workflow_dispatch", "per_page": 10}, headers=_headers())
+        if r.status_code != 200:
+            return None
+        runs = r.json().get("workflow_runs") or []
+    except (httpx.HTTPError, ValueError):
+        return None
+    want = run_title(vid, key)
+    for item in runs:
+        if item.get("display_title") != want:
+            continue
+        try:
+            created = datetime.fromisoformat(str(item.get("created_at")).replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if created >= since - 60:
+            return {"status": item.get("status") or "", "conclusion": item.get("conclusion") or "",
+                    "url": item.get("html_url") or ""}
+    return None
+
+
 async def dispatch(vid: str, key: str, chat_id: int, msg_id: int) -> None:
     """GitHub Actions'ga «yukla» buyrug'i. Xato bo'lsa — odam tushunadigan RuntimeError."""
     if not youtube.LINK_RE.search(f"youtu.be/{vid}") or not KEY_RE.match(key):
@@ -77,11 +114,9 @@ async def dispatch(vid: str, key: str, chat_id: int, msg_id: int) -> None:
     url = f"https://api.github.com/repos/{config.YT_GITHUB_REPO}/actions/workflows/{WORKFLOW}/dispatches"
     body = {"ref": config.YT_GITHUB_REF,
             "inputs": {"vid": vid, "key": key, "chat": str(chat_id), "msg": str(msg_id)}}
-    headers = {"Authorization": f"Bearer {config.YT_GITHUB_TOKEN}", "Accept": "application/vnd.github+json",
-               "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "anna-assistant-bot"}
     try:
         async with httpx.AsyncClient(timeout=20) as c:
-            r = await c.post(url, json=body, headers=headers)
+            r = await c.post(url, json=body, headers=_headers())
     except httpx.HTTPError as e:
         raise RuntimeError(f"GitHub'ga ulanib bo'lmadi ({type(e).__name__}) — keyinroq urinib ko'ring") from e
     if r.status_code == 204:

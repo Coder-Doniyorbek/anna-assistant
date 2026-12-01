@@ -1,5 +1,6 @@
 """☁️ YouTube GitHub orqali: kartochka (oEmbed), workflow buyrug'i, ishchi ko'rsatkichi (tarmoqsiz)."""
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -115,11 +116,51 @@ def test_nearest_quality(keys, want, got):
 
 # ---------- GitHub ishchisi ----------
 def test_worker_bar_text():
-    bar = yt_worker.Bar(None, 1, "Qo'shiq <b>")
+    bar = yt_worker.Bar(None, 1, "Qo'shiq <b>", "mp3-320")
     bar.set("🎬 720p yuklanmoqda", 0.5, done=5 * 1024 * 1024, total=10 * 1024 * 1024)
     text = bar.build()
-    assert "▰▰▰▰▰▰░░░░░░  50%" in text and "5.0 MB / 10.0 MB" in text
-    assert "Qo'shiq &lt;b&gt;" in text and "GitHub serverida" in text
+    assert "<code>▰▰▰▰▰▰▱▱▱▱▱▱</code>" in text and " · 50%" in text and "5.0 MB / 10.0 MB" in text
+    assert "Qo'shiq &lt;b&gt;" in text and "🎵 MP3 320 kbps · ☁️ GitHub serveri" in text
+    assert "✅ Navbat › ✅ Tahlil › " in text and "<b>Yuklash</b>" in text and "▫️ Ishlov" in text
+
+
+def test_worker_bar_stages_follow_status_text():
+    bar = yt_worker.Bar(None, 1, "x", "720")
+    assert bar.stage == 1                                          # server ishga tushdi — tahlil
+    for text, stage in [("🎬 720p yuklanmoqda (1/2)", 2), ("🔧 Video va ovoz birlashtirilmoqda", 3),
+                        ("📤 Telegram'ga yuborilmoqda (5 MB)", 4), ("☁️ Google Drive'ga yuklanmoqda (90 MB)", 4)]:
+        bar.set(text, None)
+        assert bar.stage == stage, text
+    assert "<code>" in bar.build() and " · <code>0:0" in bar.build()     # foiz yo'q — taymer va kometa
+
+
+def _runs(*items):
+    return {"workflow_runs": [dict(display_title=t, created_at=c, status=s, conclusion=k, html_url=u)
+                              for t, c, s, k, u in items]}
+
+
+def test_find_run_picks_matching_fresh_run(monkeypatch):
+    seen = mock_http(monkeypatch, lambda req: httpx.Response(200, json=_runs(
+        ("YouTube dQw4w9WgXcQ · 720", "2026-12-01T07:00:00Z", "completed", "success", "old"),       # eski
+        ("YouTube aaaaaaaaaaa · 720", "2026-12-01T08:00:30Z", "queued", None, "other"),             # boshqa video
+        ("YouTube dQw4w9WgXcQ · 720", "2026-12-01T08:00:05Z", "in_progress", None, "mine"))))
+    since = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc).timestamp()
+    got = run(yt_remote.find_run("dQw4w9WgXcQ", "720", since))
+    assert got == {"status": "in_progress", "conclusion": "", "url": "mine"}
+    assert "/actions/workflows/youtube.yml/runs" in str(seen[0].url)
+    assert seen[0].headers["authorization"] == "Bearer ghp_test"
+
+
+@pytest.mark.parametrize("status", [403, 500])
+def test_find_run_errors_are_quiet(monkeypatch, status):
+    mock_http(monkeypatch, lambda req: httpx.Response(status, text="{}"))
+    assert run(yt_remote.find_run("dQw4w9WgXcQ", "720", 0)) is None
+
+
+def test_run_title_matches_workflow():
+    text = (ROOT / ".github" / "workflows" / "youtube.yml").read_text(encoding="utf-8")
+    assert 'run-name: "YouTube ${{ inputs.vid }} · ${{ inputs.key }}"' in text
+    assert yt_remote.run_title("v", "k") == "YouTube v · k"
 
 
 def test_worker_rejects_bad_env(monkeypatch):

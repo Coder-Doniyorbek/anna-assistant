@@ -166,7 +166,7 @@ def test_widget_theme_fits_limits(theme):
 
 def test_widget_default_is_instagram():
     assert progress.WIDGET_HTML == progress.widget_html("instagram")
-    assert "#ff0000" in progress.widget_html("youtube")
+    assert progress.widget_html("youtube") == progress.YT_WIDGET_HTML       # o'z premium shabloni
     assert progress.widget_html("nomalum") == progress.WIDGET_HTML
 
 

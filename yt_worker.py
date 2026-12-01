@@ -11,7 +11,6 @@ GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REFRESH_TOKEN, 
 Repo ochiq — loglarga maxfiy narsa yozilmaydi (GitHub ham ularni yashiradi).
 """
 import asyncio
-import html
 import logging
 import os
 import re
@@ -22,11 +21,11 @@ import httpx
 
 import gdrive
 import youtube
+import yt_look
 
 log = logging.getLogger("yt_worker")
 MB = 1024 * 1024
-SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
-EDIT_EVERY = 3.0               # Telegram cheklovi: bitta xabarni juda tez-tez tahrirlab bo'lmaydi
+EDIT_EVERY = 2.5               # Telegram cheklovi: bitta xabarni juda tez-tez tahrirlab bo'lmaydi
 VID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 KEY_RE = re.compile(r"^(?:\d{3,4}|mp3-320|mp3-128|m4a)$")
 
@@ -105,16 +104,23 @@ class Telegram:
 
 
 class Bar:
-    """youtube.download ko'rsatkichi (set/restart) — holat Telegram xabarida, har EDIT_EVERY soniyada."""
+    """youtube.download ko'rsatkichi (set/restart) — holat Telegram xabarida, har EDIT_EVERY soniyada.
+    Ko'rinish — yt_look.card (bot bilan bir xil premium uslub)."""
 
-    def __init__(self, tg: Telegram, msg: int, title: str) -> None:
+    def __init__(self, tg: Telegram, msg: int, title: str, key: str = "") -> None:
         self.tg, self.msg, self.title = tg, msg, title
-        self.text, self.fraction, self.done, self.total = "☁️ GitHub serveri ishga tushdi", None, 0, 0
+        self.meta = f"{yt_look.key_label(key)} · ☁️ GitHub serveri" if key else "☁️ GitHub serveri"
+        self.text, self.fraction, self.done, self.total = "GitHub serveri ishga tushdi", None, 0, 0
+        self.stage = yt_look.TAHLIL
         self.speed, self._last, self._tick, self._shown = 0.0, None, 0, ""
+        self._start = time.monotonic()
 
     def set(self, text=None, fraction=None, done: int = 0, total: int = 0) -> None:
         if text is not None:
             self.text = text
+            stage = yt_look.stage_of(text)
+            if stage is not None:
+                self.stage = stage
         self.fraction, self.total = fraction, total
         if done:
             now = time.monotonic()
@@ -129,12 +135,7 @@ class Bar:
     def restart(self) -> None:
         self.speed, self._last, self.done, self.total = 0.0, None, 0, 0
 
-    def build(self) -> str:
-        spin = SPIN[self._tick % len(SPIN)]
-        lines = [f"{spin} {html.escape(self.text, quote=False)}", f"▶️ <i>{html.escape(self.title[:120], quote=False)}</i>"]
-        if self.fraction is not None:
-            n = max(0, min(12, round(self.fraction * 12)))
-            lines.append(f"\n{'▰' * n}{'░' * (12 - n)}  {min(100, round(self.fraction * 100))}%")
+    def stats(self) -> str:
         bits = []
         if self.done:
             bits.append(f"{youtube.human_size(self.done)} / {youtube.human_size(self.total)}" if self.total
@@ -144,10 +145,12 @@ class Bar:
             if self.total and self.done < self.total:
                 left = int((self.total - self.done) / self.speed)
                 bits.append(f"~{left // 60} daq {left % 60} s" if left >= 60 else f"~{max(1, left)} s")
-        if bits:
-            lines.append(" · ".join(bits))
-        lines.append("☁️ <i>GitHub serverida</i>")
-        return "\n".join(lines)
+        return " · ".join(bits)
+
+    def build(self) -> str:
+        elapsed = time.monotonic() - self._start if self.fraction is None and not self.done else None
+        return yt_look.card(self.text, self.title, self.meta, self.stage, self._tick, self.fraction,
+                            self.stats(), elapsed)
 
     async def loop(self) -> None:
         while True:
@@ -174,7 +177,7 @@ async def run(vid: str, key: str, chat: int, msg: int, token: str) -> int:
     tg = Telegram(token, chat)
     if not msg:
         msg = await tg.send("⏳ ☁️ GitHub serveri ishga tushdi")
-    bar = Bar(tg, msg, vid)
+    bar = Bar(tg, msg, vid, key)
     ticker = asyncio.create_task(bar.loop())
     res = None
     try:
@@ -215,7 +218,7 @@ async def run(vid: str, key: str, chat: int, msg: int, token: str) -> int:
         if isinstance(e, gdrive.DriveError):
             reason = "Google Drive: " + gdrive.explain(e)
         log.error("Yuklanmadi: %s", reason)
-        await tg.edit(msg, f"❌ {html.escape(reason, quote=False)}")
+        await tg.edit(msg, yt_look.error_card(reason, bar.title, bar.stage))
         return 0              # egasiga Telegram'da aytildi — GitHub «failed» xati yubormasin
     finally:
         if res is not None:
