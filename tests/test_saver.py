@@ -172,3 +172,12 @@ def test_dot_saqla_reply_in_bot_chat(monkeypatch):
     Ev.message.reply_to_msg_id = None                 # reply'siz — oxirgi media (7)
     run(userbot._save_here(user, Ev()))
     assert len(user.files) == 2 and "✅" in alerts[1]
+
+
+def test_save_command_chat_argument():
+    import control_bot
+    m = control_bot.SAVE_CHAT_RE.match("@KinoBot 5")
+    assert m.group(1) == "@KinoBot" and m.group(2) == "5"
+    assert control_bot.SAVE_CHAT_RE.match("kinobot").group(2) is None
+    assert control_bot.SAVE_CHAT_RE.match("123456789").group(1) == "123456789"
+    assert not control_bot.SAVE_CHAT_RE.match("salom dunyo qalay")
