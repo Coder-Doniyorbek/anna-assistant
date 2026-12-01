@@ -4,6 +4,7 @@ import functools
 import io
 import logging
 import random
+import re
 import time
 from collections import defaultdict, deque
 
@@ -36,6 +37,43 @@ _locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 _sent_times: dict[int, deque] = defaultdict(deque)  # rate-limit
 _ai_texts: dict[int, set[str]] = defaultdict(set)   # AI yuborgan matnlar (egasi yozganidan farqlash uchun)
 _ai_voice_pending: dict[int, int] = defaultdict(int)  # AI yuborayotgan ovozli xabarlar soni
+
+# Egasi istalgan chatda (bot, odam, guruh) xabarga reply qilib ".saqla" yozsa — o'sha media
+# (saqlash/forward taqiqlangan bo'lsa ham) Saqlangan xabarlarga olinadi. Reply'siz — chatdagi oxirgi media.
+SAVE_CMD_RE = re.compile(r"^\s*\.(?:s|saqla|save)\s*$", re.IGNORECASE)
+_bg_tasks: set = set()
+
+
+async def _save_here(client, event, slot: int = 1) -> None:
+    msg = event.message
+    try:
+        await msg.delete()                         # buyruq suhbatdoshda (botda) qolmasin
+    except Exception:
+        log.info("'.saqla' buyrug'i o'chirilmadi")
+    try:
+        if msg.reply_to_msg_id:
+            target = await client.get_messages(event.chat_id, ids=msg.reply_to_msg_id)
+            msgs = await saver.collect_album(client, target, await event.get_input_chat())
+        else:
+            msgs = await saver.recent_media(client, await event.get_input_chat(), 1)
+        result = await saver.save_messages(client, msgs) if msgs else "❌ Bu chatda saqlanadigan media topilmadi"
+    except Exception as e:
+        log.exception("'.saqla' bajarilmadi")
+        result = f"❌ Saqlanmadi: {type(e).__name__}"
+    try:
+        chat = await event.get_chat()
+        name = getattr(chat, "title", None) or " ".join(
+            x for x in (getattr(chat, "first_name", None), getattr(chat, "last_name", None)) if x) or str(event.chat_id)
+    except Exception:
+        name = str(event.chat_id)
+    acc = f" ({slot}-akkaunt)" if slot != 1 else ""
+    await control_bot.alert(f"💾 {name}{acc}: {result}")
+
+
+def _start_save(client, event, slot: int) -> None:
+    task = asyncio.create_task(_save_here(client, event, slot))
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
 
 
 async def _send_quoted(send, reply_to: int | None, *args, **kwargs):
@@ -574,6 +612,11 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
 
         if chat_id == me_id and saver.is_saving():
             return  # /save: media Saqlangan xabarlarga dastur tomonidan joylanyapti — egasi yozgani emas
+
+        if SAVE_CMD_RE.match(text) and not msg.media:
+            # ".saqla" — himoyalangan (saqlash taqiqlangan) mediani Saqlangan xabarlarga olish
+            _start_save(event.client, event, slot)
+            return
 
         # Egasi istalgan joyga (guruh, kanal, shaxsiy) o'zi yozdi -> u faol (/auto rejimi uchun)
         await availability.mark_owner_active()

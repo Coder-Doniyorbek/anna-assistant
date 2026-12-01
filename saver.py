@@ -90,11 +90,9 @@ async def _collect(user, entity, link: Link) -> list:
     msg = await user.get_messages(entity, ids=link.msg_id)
     if msg is None:
         return []
-    if not msg.grouped_id or link.single:
+    if link.single:
         return [msg]
-    ids = list(range(max(1, link.msg_id - ALBUM_SPAN), link.msg_id + ALBUM_SPAN + 1))
-    around = await user.get_messages(entity, ids=ids)
-    return [m for m in around if m is not None and m.grouped_id == msg.grouped_id] or [msg]
+    return await collect_album(user, msg, entity)
 
 
 async def _send_text(user, msg) -> None:
@@ -161,6 +159,20 @@ def _explain(e: Exception) -> str:
 async def save_link(user, link: Link, status=None) -> str:
     """Bitta havolani saqlaydi. status(text) — egasiga jarayonni ko'rsatish uchun (ixtiyoriy).
     Natija matnini qaytaradi ("✅ ..." yoki "❌ ...")."""
+    try:
+        entity = await _entity(user, link.peer)
+        msgs = await _collect(user, entity, link)
+    except Exception as e:
+        log.exception("Havoladagi xabar olinmadi")
+        return f"❌ Saqlanmadi: {_explain(e)}"
+    if not msgs:
+        return "❌ Xabar topilmadi (o'chirilgan yoki havola noto'g'ri)"
+    return await save_messages(user, msgs, status)
+
+
+async def save_messages(user, msgs: list, status=None) -> str:
+    """Tayyor xabarlarni (bitta xabar yoki albom bo'laklari) egasining Saqlangan xabarlariga joylaydi.
+    Saqlash/forward taqiqlangan (himoyalangan) kontent ham — yuklab olib, qayta yuklanadi."""
     global _active, _last_done
 
     def progress(title: str):
@@ -177,10 +189,9 @@ async def save_link(user, link: Link, status=None) -> str:
     async with _lock:
         _active += 1
         try:
-            entity = await _entity(user, link.peer)
-            msgs = await _collect(user, entity, link)
+            msgs = [m for m in msgs if m is not None]
             if not msgs:
-                return "❌ Xabar topilmadi (o'chirilgan yoki havola noto'g'ri)"
+                return "❌ Xabar topilmadi (o'chirilgan bo'lishi mumkin)"
             media = [m for m in msgs if _has_media(m)]
             if not media:
                 if msgs[0].message:
@@ -196,8 +207,44 @@ async def save_link(user, link: Link, status=None) -> str:
             n = len(media)
             return "✅ Saqlangan xabarlarga joylandi" + (f" ({n} ta media)" if n > 1 else "")
         except Exception as e:
-            log.exception("Havola saqlanmadi")
+            log.exception("Xabar saqlanmadi")
             return f"❌ Saqlanmadi: {_explain(e)}"
         finally:
             _active -= 1
             _last_done = time.time()
+
+
+async def collect_album(user, msg, entity=None) -> list:
+    """Xabar albom bo'lagi bo'lsa — albomning barcha bo'laklari (tartib bilan), aks holda [msg]."""
+    if msg is None:
+        return []
+    if not msg.grouped_id:
+        return [msg]
+    if entity is None:
+        entity = getattr(msg, "chat_id", None) or getattr(msg, "peer_id", None)
+    ids = list(range(max(1, msg.id - ALBUM_SPAN), msg.id + ALBUM_SPAN + 1))
+    around = await user.get_messages(entity, ids=ids)
+    return [m for m in around if m is not None and m.grouped_id == msg.grouped_id] or [msg]
+
+
+async def recent_media(user, peer, n: int = 1, scan: int = 200) -> list:
+    """Chatdagi oxirgi n ta media (albom bitta deb sanaladi) — eskisidan yangisiga tartiblangan xabarlar."""
+    entity = await _entity(user, peer)
+    groups: list[list] = []
+    seen_albums = set()
+    async for m in user.iter_messages(entity, limit=scan):
+        if not _has_media(m):
+            continue
+        if m.grouped_id:
+            if m.grouped_id in seen_albums:
+                continue
+            seen_albums.add(m.grouped_id)
+            groups.append(await collect_album(user, m, entity))
+        else:
+            groups.append([m])
+        if len(groups) >= n:
+            break
+    out = []
+    for g in reversed(groups):
+        out.extend(sorted(g, key=lambda m: m.id))
+    return out

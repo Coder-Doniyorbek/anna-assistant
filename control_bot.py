@@ -58,7 +58,10 @@ HELP = (
     "/health — baza (Drive), OpenAI, Telegram holati\n\n"
     "<b>Saqlash</b>\n"
     "/save &lt;havola&gt; — kanal/guruh xabaridagi mediani Saqlangan xabarlaringizga joylaydi. "
-    "Havolaning o'zini yuborsangiz ham bo'ladi (akkauntingiz o'sha kanal a'zosi bo'lishi kerak)\n\n"
+    "Havolaning o'zini yuborsangiz ham bo'ladi (akkauntingiz o'sha kanal a'zosi bo'lishi kerak)\n"
+    "/save @botnomi [5] — bot/odam chatidagi oxirgi media (yuklab olish yopilgan bo'lsa ham)\n"
+    "<code>.saqla</code> — istalgan chatda kerakli xabarga reply qilib yozing: media Saqlangan "
+    "xabarlarga tushadi, buyruq o'chadi\n\n"
     "<b>🔎 Chatlardan qidirish</b>\n"
     "Botga oddiy yozing yoki ayting — istalgan narsani topadi: «Ali menga tashlagan usernameni top», "
     "«Vali yuborgan manzilni topib ber», «Sardor kecha tashlagan pdf faylni qidir», "
@@ -1411,6 +1414,52 @@ async def _save_links(event, links: list) -> None:
             await show("Saqlanmoqda...")
             result = await saver.save_link(ctx.user, link, show)
             done.append(f"{prefix}{result}" + (f" — {link.url}" if many else ""))
+        await bar.finish("\n".join(done), event, send_long)
+
+
+SAVE_RECENT_MAX = 20
+SAVE_CHAT_RE = re.compile(r"^\s*(@?[A-Za-z][A-Za-z0-9_]{3,}|-?\d{5,})\s*(\d{1,3})?\s*$")
+SAVE_HELP = ("💾 <b>Mediani saqlash</b> (saqlash/forward taqiqlangan bo'lsa ham) — «Saqlangan xabarlar»ga:\n\n"
+             "• Kanal/guruh xabari: <code>/save https://t.me/c/1234567890/15</code> "
+             "(yoki havolaning o'zini yuboring)\n"
+             "• Bot yoki odam bilan chat: <code>/save @botnomi</code> — oxirgi media, "
+             f"<code>/save @botnomi 5</code> — oxirgi 5 tasi (ko'pi bilan {SAVE_RECENT_MAX})\n"
+             "• Chatning o'zida: kerakli xabarga reply qilib <code>.saqla</code> deb yozing — "
+             "buyruq darhol o'chadi, natija shu botga keladi")
+
+
+async def _save_recent(event, peer: str, n: int) -> None:
+    """Bot/odam chatidagi oxirgi n ta mediani Saqlangan xabarlarga joylaydi (havola bo'lmagan chatlar uchun)."""
+    n = max(1, min(n, SAVE_RECENT_MAX))
+    target = int(peer) if peer.lstrip("-").isdigit() else peer
+    try:
+        msgs = await saver.recent_media(ctx.user, target, n)
+    except Exception as e:
+        await event.respond(f"❌ Chat topilmadi: {saver._explain(e)}")
+        return
+    if not msgs:
+        await event.respond("❌ Bu chatda (oxirgi 200 xabarda) media topilmadi")
+        return
+    bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "Saqlanmoqda...")
+    async with bar:
+        async def show(text: str, fraction: float | None = None, got: int = 0, size: int = 0) -> None:
+            bar.set(text, fraction, done=got, total=size)
+
+        groups: list[list] = []
+        for m in msgs:                              # albom bo'laklari birga saqlansin
+            if groups and m.grouped_id and groups[-1][-1].grouped_id == m.grouped_id:
+                groups[-1].append(m)
+            else:
+                groups.append([m])
+        done = []
+        for i, g in enumerate(groups, 1):
+            prefix = f"{i}/{len(groups)} " if len(groups) > 1 else ""
+
+            async def step(text, fraction=None, got=0, size=0, p=prefix):
+                await show(f"{p}{text}", fraction, got, size)
+
+            await step("Saqlanmoqda...")
+            done.append(prefix + await saver.save_messages(ctx.user, g, step))
         await bar.finish("\n".join(done), event, send_long)
 
 
@@ -3026,13 +3075,16 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
 
     @_on(events.NewMessage(pattern=r"^/save(?:\s+([\s\S]+))?$", func=is_owner))
     async def _save_cmd(event):
-        links = saver.parse_links(event.pattern_match.group(1) or "")
-        if not links:
-            await event.respond("Foydalanish: <code>/save https://t.me/c/1234567890/15</code>\n"
-                                "Yoki xabar havolasining o'zini yuboring (xabar ustida → «Havolani nusxalash»).",
-                                parse_mode="html")
+        arg = event.pattern_match.group(1) or ""
+        links = saver.parse_links(arg)
+        if links:
+            await _save_links(event, links)
             return
-        await _save_links(event, links)
+        chat = SAVE_CHAT_RE.match(arg)
+        if chat:
+            await _save_recent(event, chat.group(1), int(chat.group(2) or 1))
+            return
+        await event.respond(SAVE_HELP, parse_mode="html")
 
     @_on(events.NewMessage(pattern=r"^/find(?:\s+([\s\S]+))?$", func=is_owner))
     async def _find_cmd(event):

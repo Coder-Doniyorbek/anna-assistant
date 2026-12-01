@@ -115,3 +115,60 @@ def test_text_only_missing_and_too_big(monkeypatch):
     monkeypatch.setattr(saver, "SAVE_MAX_MB", 0)
     user = FakeUser([FakeMsg(5)], protected=True)
     assert "juda katta" in run(saver.save_link(user, _link(5)))
+
+
+# ---------- havolasiz chatlar (botlar): oxirgi media va ".saqla" ----------
+class FakeChatUser(FakeUser):
+    async def iter_messages(self, entity, limit=None):
+        for i in sorted(self.msgs, reverse=True)[:limit]:
+            yield self.msgs[i]
+
+
+def test_save_messages_protected_bot_media():
+    user = FakeChatUser([FakeMsg(5, text="kino")], protected=True)
+    assert run(saver.save_messages(user, [user.msgs[5]])).startswith("✅")
+    assert user.files[0][1].endswith("v.mp4")      # yuklab olinib, qayta yuklandi
+    assert run(saver.save_messages(user, [None])).startswith("❌")
+
+
+def test_recent_media_newest_n_in_order_albums_whole():
+    msgs = [FakeMsg(1), FakeMsg(2, media=None, text="matn"), FakeMsg(3, grouped_id=9), FakeMsg(4, grouped_id=9),
+            FakeMsg(5), FakeMsg(6, media=None)]
+    user = FakeChatUser(msgs)
+    assert [m.id for m in run(saver.recent_media(user, "bot", 1))] == [5]
+    assert [m.id for m in run(saver.recent_media(user, "bot", 2))] == [3, 4, 5]   # albom bitta hisoblanadi
+    assert [m.id for m in run(saver.recent_media(user, "bot", 10))] == [1, 3, 4, 5]
+
+
+def test_dot_saqla_reply_in_bot_chat(monkeypatch):
+    import control_bot
+    import userbot
+    user = FakeChatUser([FakeMsg(5, text="video"), FakeMsg(7)], protected=True)
+    alerts, deleted = [], []
+
+    async def alert(text):
+        alerts.append(text)
+    monkeypatch.setattr(control_bot, "alert", alert)
+
+    class Cmd:
+        reply_to_msg_id = 5
+
+        async def delete(self):
+            deleted.append(True)
+
+    class Ev:
+        chat_id, message = 42, Cmd()
+
+        async def get_input_chat(self):
+            return 42
+
+        async def get_chat(self):
+            return type("Bot", (), {"first_name": "KinoBot", "last_name": None})()
+
+    assert userbot.SAVE_CMD_RE.match(".saqla") and userbot.SAVE_CMD_RE.match(".S ")
+    assert not userbot.SAVE_CMD_RE.match(".saqla bu")
+    run(userbot._save_here(user, Ev()))
+    assert deleted and len(user.files) == 1 and alerts[0].startswith("💾 KinoBot: ✅")
+    Ev.message.reply_to_msg_id = None                 # reply'siz — oxirgi media (7)
+    run(userbot._save_here(user, Ev()))
+    assert len(user.files) == 2 and "✅" in alerts[1]
