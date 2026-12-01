@@ -52,7 +52,7 @@ def test_main_releases_lock_on_startup_exit(fake_storage, monkeypatch):
     monkeypatch.setattr(config, "BIO_ENABLED", False)
     monkeypatch.setattr(config, "require", lambda *a: None)
 
-    async def fake_init():
+    async def fake_init(**kw):
         return True
 
     async def boom(startup_hb=None):

@@ -84,15 +84,15 @@ async def _archive_sync(user) -> None:
 
 
 async def main() -> None:
-    # Ishga tushish bosqichlari logga yoziladi: dastur biror joyda kutib qolsa (MongoDB, boshqa nusxa,
+    # Ishga tushish bosqichlari logga yoziladi: dastur biror joyda kutib qolsa (Google Drive, boshqa nusxa,
     # Telegram), oxirgi qator qayerda to'xtaganini ko'rsatadi
     log.info("1/6 Sozlamalar tekshirilyapti (xotira %s)", health.memory_note())
-    config.require("API_ID", "API_HASH", "BOT_TOKEN", "OPENAI_API_KEY", "MONGODB_URI")
+    config.require("API_ID", "API_HASH", "BOT_TOKEN", "OPENAI_API_KEY", "GOOGLE_OAUTH_CLIENT_ID",
+                   "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_DRIVE_ROOT_FOLDER_ID")
     if config.BIO_ENABLED:
         validate_settings()
-    log.info("2/6 MongoDB'ga ulanyapti — Atlas'da Network Access -> 0.0.0.0/0 ruxsati kerak (xotira %s)",
-             health.memory_note())
-    await storage.init()
+    log.info("2/6 Google Drive tekshirilyapti — baza shu yerda saqlanadi (xotira %s)", health.memory_note())
+    await storage.init(load_db=False)   # baza nusxa qulfi olingandan KEYIN yuklanadi
     main_task = asyncio.current_task()
     if main_task is not None and hasattr(signal, "SIGTERM"):
         try:
@@ -117,8 +117,13 @@ async def main() -> None:
                     "kompyuter va server) bir vaqtda bitta Telegram sessiyasini ishlatsa, Telegram uni bloklaydi va "
                     "bot qotib qoladi. Tavsiya: SINGLE_INSTANCE=true")
     try:
+        # eski nusxa to'xtab, oxirgi o'zgarishlarini Drive'ga yozib bo'lgach — baza yuklanadi
+        log.info("Baza Google Drive'dan yuklanyapti (xotira %s)", health.memory_note())
+        await storage.load()
+        log.info("Baza yuklandi (xotira %s)", health.memory_note())
         await _run(startup_hb)
     finally:
+        await storage.close()   # oxirgi o'zgarishlar Drive'ga — qulf bo'shatilishidan OLDIN
         if startup_hb is not None and not startup_hb.done():
             startup_hb.cancel()
             try:
@@ -193,6 +198,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
 
     # Online holat doim ishga tushadi: /online on|off uni botdan boshqaradi (standart — KEEP_ONLINE)
     background = [
+        supervise("Bazani Drive'ga saqlash", storage.run_sync()),
         # 📱 2-akkaunt fonda ulanadi — u qotib qolsa ham asosiy akkaunt va bot ishlayveradi
         supervise_once("2-akkauntni ulash", control_bot.restore_second()),
         supervise("Online holat", keep_online(user)),

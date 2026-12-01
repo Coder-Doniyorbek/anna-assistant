@@ -1,7 +1,8 @@
 telethon>=1.46  # 1.45 Telegram yangi Channel turini (layer 233) tanimaydi -> TypeNotFoundError
 openai>=1.40
 python-dotenv>=1.0
-pymongo>=4.13
+pymongo>=4.13   # bson (ObjectId, json_util) va bir martalik ko'chirish (migrate_mongo_to_drive.py)
+mongomock>=4.3  # xotiradagi baza uchun MongoDB filtr/aggregate semantikasi (memdb.py)
 tzdata>=2024.1
 icalendar>=6.0
 recurring-ical-events>=3.0

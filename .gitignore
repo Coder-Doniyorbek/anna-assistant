@@ -23,3 +23,8 @@ venv/
 
 # YouTube cookie fayli (Google akkauntingizga kirish beradi!)
 cookies*.txt
+
+# Google Drive tokeni (botdan /drive bilan olingan) va Drive'dagi media keshi
+.gdrive_token
+.gdrive_token.tmp
+.media_cache/

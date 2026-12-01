@@ -6,7 +6,7 @@ Kerak: GitHub CLI (`gh auth login` qilingan). Qiymatlar ekranga chiqmaydi — to
 beriladi (GitHub ularni shifrlab saqlaydi, Actions loglarida ham yashiradi).
 
 Qo'yiladi: BOT_TOKEN, YT_COOKIES_B64 (cookies.txt dan), GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET,
-GOOGLE_OAUTH_REFRESH_TOKEN (bot orqali qayta ulangan bo'lsa — MongoDB'dagi eng yangisi), GOOGLE_DRIVE_ROOT_FOLDER_ID.
+GOOGLE_OAUTH_REFRESH_TOKEN (bot orqali qayta ulangan bo'lsa — eng yangisi), GOOGLE_DRIVE_ROOT_FOLDER_ID.
 Cookie yangilanganda (YouTube «bot emasligingizni tasdiqlang» desa) — yangi cookies.txt ni qo'yib, qayta ishga tushiring.
 """
 import base64
@@ -18,17 +18,15 @@ import config
 
 
 def drive_token() -> str:
-    """Bot orqali «🔑 Qayta ulash» qilingan bo'lsa — yangi token bazada; bo'lmasa .env dagisi."""
-    if config.MONGODB_URI:
-        try:
-            from pymongo import MongoClient
-            with MongoClient(config.MONGODB_URI, serverSelectionTimeoutMS=10_000) as client:
-                doc = client[config.MONGODB_DB].settings.find_one({"_id": "gdrive_token"}) or {}
-            if doc.get("refresh_token"):
-                print("  Drive tokeni: MongoDB'dan (eng yangisi)")
-                return doc["refresh_token"]
-        except Exception as e:
-            print(f"  ⚠️ MongoDB o'qilmadi ({type(e).__name__}) — .env dagi Drive tokeni olinadi")
+    """Bot orqali «🔑 Qayta ulash» qilingan bo'lsa — yangi token mahalliy faylda (DRIVE_TOKEN_FILE); bo'lmasa .env dagisi."""
+    try:
+        with open(config.DRIVE_TOKEN_FILE, encoding="utf-8") as f:
+            token = f.read().strip()
+        if token:
+            print("  Drive tokeni: botdan olingan (eng yangisi)")
+            return token
+    except OSError:
+        pass
     return config.GOOGLE_OAUTH_REFRESH_TOKEN
 
 

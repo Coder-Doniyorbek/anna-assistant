@@ -114,7 +114,7 @@ def backup_file(tmp_path, monkeypatch):
 
 
 def test_backup_saved_once_and_restore(fake_storage, backup_file, fast_sleep, monkeypatch):
-    monkeypatch.setattr(config, "MONGODB_URI", "mongodb://fake")  # _safe_db fake storage'ni chaqirsin
+    monkeypatch.setattr(b.storage, "is_ready", lambda: True)  # _safe_db fake storage'ni chaqirsin
     tg = FakeTG()
     u = b.BioUpdater(tg, dry_run=False)
     run(u.prepare())

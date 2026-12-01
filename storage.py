@@ -1,20 +1,28 @@
-"""MongoDB Atlas saqlash: suhbat tarixi, sozlamalar, istisnolar va bio holati."""
+"""Baza: suhbat tarixi, sozlamalar, istisnolar, arxiv va bio holati.
+
+Baza Google Drive'da saqlanadi (drivedb.py): ishlayotganda xotirada (memdb.py — MongoDB so'rovlari bilan
+bir xil interfeys), o'zgarishlar har DB_FLUSH_SECONDS da Drive'ga yoziladi. Media fayllar Drive'da alohida.
+"""
 import asyncio
 import contextlib
 import contextvars
 import logging
+import os
 import sys
 import time
 
-from pymongo import ASCENDING, DESCENDING, AsyncMongoClient
-from pymongo.errors import ConfigurationError, DuplicateKeyError, OperationFailure, PyMongoError
+from pymongo import ASCENDING, DESCENDING
+from pymongo.errors import DuplicateKeyError
 
-from config import HISTORY_LIMIT, MONGODB_DB, MONGODB_URI
+import config
+import drivedb
+import gdrive
+import memdb
+from config import HISTORY_LIMIT
 
 log = logging.getLogger("storage")
 
-_client: AsyncMongoClient | None = None
-_db = None
+_db: memdb.Database | None = None
 
 # 🗂 Chat arxivi qaysi akkauntniki: 1 — «archive», «archive_chats»; 2 — «archive2», «archive_chats2».
 # Bir odam ikkala akkauntga yozsa ham xabar raqamlari aralashib ketmaydi. Faqat shu ikki kolleksiya ajraladi.
@@ -60,103 +68,125 @@ def _get_db():
     return db if slot == 1 else _SlotDB(db, slot)
 
 
-def _real_db():
-    global _client, _db
+def _real_db() -> memdb.Database:
+    global _db
     if _db is None:
-        if not MONGODB_URI:
-            raise ConfigurationError("MONGODB_URI to'ldirilmagan")
-        # Noto'g'ri formatdagi URI ham ConfigurationError beradi (xabarida URI chiqarilmaydi)
-        _client = AsyncMongoClient(MONGODB_URI, serverSelectionTimeoutMS=10_000,
-                                   appname="anna_assistant")
-        _db = _client[MONGODB_DB]
+        _db = memdb.Database()
     return _db
 
 
-async def init(retry_forever: bool = True) -> bool:
-    """Ulanishni tekshiradi va indekslarni yaratadi.
+def is_ready() -> bool:
+    """Baza Drive'dan yuklanganmi (bio_updater kabi alohida skriptlar uchun)."""
+    return drivedb.state["loaded"]
 
-    Login/parol xato bo'lsa dastur to'xtaydi; tarmoq xatosida qayta uriniladi
-    (retry_forever=False bo'lsa False qaytaradi). URI hech qachon logga chiqmaydi.
+
+async def init(retry_forever: bool = True, load_db: bool = True) -> bool:
+    """Google Drive'ni tekshiradi, indekslarni yaratadi va (load_db=True) bazani Drive'dan yuklaydi.
+
+    Drive sozlanmagan yoki token yaroqsiz bo'lsa dastur to'xtaydi; tarmoq xatosida qayta uriniladi
+    (retry_forever=False bo'lsa False qaytaradi). main.py: avval init(load_db=False), nusxa qulfi olingach — load().
     """
-    try:
-        db = _get_db()
-    except ConfigurationError:
+    await gdrive.load_token()
+    if not gdrive.enabled():
         if not retry_forever:
             return False
-        sys.exit("[storage] MONGODB_URI bo'sh yoki noto'g'ri formatda (.env ni tekshiring)")
+        sys.exit("[storage] Baza Google Drive'da saqlanadi, lekin .env da yo'q: " + ", ".join(gdrive.missing()))
+    delay = 5
+    while True:
+        problem = await gdrive.check()
+        if problem is None:
+            break
+        fatal = any(w in problem for w in ("eskirgan", "noto'g'ri", "topilmadi", "papka emas"))
+        log.warning("Google Drive'ga ulanib bo'lmadi: %s", problem)
+        if fatal or not retry_forever:
+            if retry_forever:
+                sys.exit(f"[storage] Google Drive: {problem}")
+            return False
+        log.info("%d soniyadan keyin qayta urinaman...", delay)
+        await asyncio.sleep(delay)
+        delay = min(delay * 2, 60)
+    await _create_indexes(_real_db())
+    return await load(retry_forever) if load_db else True
+
+
+async def load(retry_forever: bool = True) -> bool:
+    """Bazani Drive'dan xotiraga yuklaydi (tarmoq xatosida qayta urinadi)."""
+    if drivedb.state["loaded"]:
+        return True
     delay = 5
     while True:
         try:
-            await db.command("ping")
-        except OperationFailure as e:
-            if e.code in (18, 8000):  # AuthenticationFailed / Atlas auth xatosi
-                sys.exit("[storage] MongoDB login yoki paroli noto'g'ri (MONGODB_URI ni tekshiring)")
-            log.warning("MongoDB xatosi: %s (kod %s)", type(e).__name__, e.code)
-        except PyMongoError as e:
-            log.warning("MongoDB'ga ulanib bo'lmadi: %s. Atlas -> Network Access da shu server IP'si "
-                        "(yoki 0.0.0.0/0) ruxsat etilganini tekshiring", type(e).__name__)
-        else:
-            await _create_indexes(db)
-            log.info("MongoDB'ga ulandi (baza: %s)", MONGODB_DB)
+            if not await drivedb.exists():
+                log.warning("Google Drive'da baza topilmadi («%s» papkasi) — yangi, bo'sh baza boshlanadi. "
+                            "MongoDB Atlas'dagi ma'lumotlarni ko'chirish: python migrate_mongo_to_drive.py",
+                            config.DRIVE_DB_FOLDER)
+            await drivedb.load(_real_db())
             return True
-        if not retry_forever:
-            return False
+        except Exception as e:
+            log.warning("Baza Drive'dan yuklanmadi (%s)", gdrive.explain(e))
+            if not retry_forever:
+                return False
         log.info("%d soniyadan keyin qayta urinaman...", delay)
         await asyncio.sleep(delay)
         delay = min(delay * 2, 60)
 
 
+async def run_sync() -> None:
+    """Fon vazifasi: o'zgarishlarni Drive'ga yozib boradi."""
+    await drivedb.run(_real_db())
+
+
+async def close() -> None:
+    """To'xtashda qolgan o'zgarishlarni Drive'ga yozadi."""
+    await drivedb.close(_real_db())
+
+
+async def save_now(full: bool = False) -> None:
+    """Darhol saqlash (full=True — barcha kolleksiyalarning to'liq nusxasi)."""
+    if full:
+        await drivedb.snapshot(_real_db(), force=True)
+    else:
+        await drivedb.flush(_real_db())
+
+
 async def _create_indexes(db) -> None:
-    """Indekslar faqat tezlik uchun — biri yaratilmasa ham dastur ishlashda davom etadi."""
+    """Xotiradagi bazada indeks: teng qiymatli maydonlar bo'yicha tez topish (unique — takrorlanmaslik)."""
     indexes = [
-        ("history", [("chat_id", ASCENDING), ("_id", DESCENDING)], {}),
-        ("history", [("role", ASCENDING), ("ts", DESCENDING)], {}),
-        ("transactions", [("day", ASCENDING), ("ts", ASCENDING)], {}),
+        ("history", "chat_id", {}),
         ("transactions", "batch", {}),
+        ("transactions", "day", {}),
         ("archive", [("chat_id", ASCENDING), ("msg_id", ASCENDING)], {"unique": True}),
-        ("archive", [("msg_id", ASCENDING), ("channel", ASCENDING)], {}),
-        ("archive_chats", [("last", DESCENDING)], {}),
-        ("archive_chats", [("drive_dirty", ASCENDING), ("changed", ASCENDING)], {}),
-        ("archive", [("drive_media", ASCENDING), ("date", ASCENDING)], {"sparse": True}),
-        ("archive", [("date", DESCENDING)], {}),
-        ("archive", [("deleted_at", DESCENDING)], {"sparse": True}),
-        ("archive", [("edited_at", DESCENDING)], {"sparse": True}),
-        ("watches", [("active", ASCENDING), ("created", ASCENDING)], {}),
+        ("archive", "chat_id", {}),
+        ("archive", "msg_id", {}),
+        ("archive", "drive_media", {}),
+        ("archive_chats", "kind", {}),
+        ("archive_chats", "drive_dirty", {}),
         ("ig_archive", [("thread_id", ASCENDING), ("msg_id", ASCENDING)], {"unique": True}),
-        ("ig_archive", [("thread_id", ASCENDING), ("date", ASCENDING)], {}),
-        ("ig_chats", [("last", DESCENDING)], {}),
-        ("ig_archive", [("media_state", ASCENDING), ("date", DESCENDING)], {"sparse": True}),
-        ("ig_media", [("thread_id", ASCENDING), ("msg_id", ASCENDING)], {}),
+        ("ig_archive", "thread_id", {}),
+        ("ig_archive", "media_state", {}),
+        ("ig_chats", "drive_dirty", {}),
+        ("ig_media", "thread_id", {}),
     ]
-    # 2-akkaunt arxivi uchun ham xuddi shu indekslar (unique — takrorlanmasin)
+    # 2-akkaunt uchun ham xuddi shu indekslar (unique — takrorlanmasin)
     indexes += [(f"{name}2", keys, opts) for name, keys, opts in indexes if name in _SLOTTED]
     failed = []
     for name, keys, opts in indexes:
         try:
             await db[name].create_index(keys, **opts)
-        except PyMongoError as e:
+        except Exception as e:
             failed.append(f"{name}: {type(e).__name__}")
     if failed:
         log.warning("Ba'zi indekslar yaratilmadi (dastur baribir ishlaydi): %s", ", ".join(failed))
 
 
-# ---------- bitta nusxa qulfi ----------
+# ---------- bitta nusxa qulfi (Drive'dagi lock.json) ----------
 async def acquire_lock(owner: str, ttl: float) -> bool:
     """Qulfni oladi yoki (o'ziniki bo'lsa) yangilaydi. Boshqa tirik nusxa ushlab turgan bo'lsa — False."""
-    now = time.time()
-    try:
-        await _get_db().locks.update_one(
-            {"_id": "main", "$or": [{"owner": owner}, {"ts": {"$lt": now - ttl}}]},
-            {"$set": {"owner": owner, "ts": now}},
-            upsert=True,
-        )
-        return True
-    except DuplicateKeyError:
-        return False  # hujjat bor, lekin shartga tushmadi: qulf boshqa nusxada va hali eskirmagan
+    return await drivedb.acquire_lock(owner, ttl)
 
 
 async def release_lock(owner: str) -> None:
-    await _get_db().locks.delete_one({"_id": "main", "owner": owner})
+    await drivedb.release_lock(owner)
 
 
 # ---------- tarix ----------
@@ -649,44 +679,34 @@ async def archive_last_msg_id(chat_id: int) -> int:
     return int(doc["msg_id"]) if doc else 0
 
 
-ARCHIVE_MEDIA_QUOTA = 150 * 1024 * 1024   # MongoDB 512 MB limitidan oshmasligi uchun (eng eskilari tozalanadi)
-ARCHIVE_MEDIA_TARGET = 120 * 1024 * 1024
-_media_puts = 0
-
-
-async def _prune_archive_media() -> None:
-    """archive_media hajmi kvotadan oshsa, eng eski fayllarni o'chiradi (matn va Drive havolalari saqlanadi)."""
-    try:
-        db = _real_db()
-        st = await db.command("collStats", "archive_media")
-        total = int(st.get("size") or 0)
-        if total <= ARCHIVE_MEDIA_QUOTA:
-            return
-        to_del, freed = [], 0
-        need = total - ARCHIVE_MEDIA_TARGET
-        async for doc in db.archive_media.find({}, {"sz": {"$binarySize": "$data"}}).sort("ts", ASCENDING):
-            to_del.append(doc["_id"])
-            freed += int(doc.get("sz") or 0)
-            if freed >= need:
-                break
-        if to_del:
-            await db.archive_media.delete_many({"_id": {"$in": to_del}})
-            sids = [str(x) for x in to_del]
-            for col in (db.archive, db.archive2):
-                await col.update_many({"media_id": {"$in": sids}}, {"$unset": {"media_id": ""}})
-            log.info("MongoDB joy tejash: %d ta eski media tozalandi (~%.1f MB)", len(to_del), freed / 1024 / 1024)
-    except Exception:
-        pass
+MEDIA_FETCH_PARALLEL = 6
 
 
 async def archive_media_put(data: bytes, mime: str) -> str:
-    global _media_puts
-    from bson import Binary
-    res = await _get_db().archive_media.insert_one({"data": Binary(data), "mime": mime, "size": len(data), "ts": time.time()})
-    _media_puts += 1
-    if _media_puts % 25 == 0:
-        await _prune_archive_media()
-    return str(res.inserted_id)
+    """Media Drive'ga alohida fayl bo'lib yuklanadi; bazada faqat havola (archive_media: drive_id, mime, size)."""
+    from bson import ObjectId
+    oid = ObjectId()
+    drive_id = await drivedb.media_put(f"a_{oid}", data, mime)
+    await _get_db().archive_media.insert_one({"_id": oid, "drive_id": drive_id, "mime": mime, "size": len(data),
+                                              "ts": time.time()})
+    return str(oid)
+
+
+async def _fetch_media(rows: list[dict]) -> list:
+    """Drive'dan bir nechta faylni parallel oladi (olinmaganlari None)."""
+    sem = asyncio.Semaphore(MEDIA_FETCH_PARALLEL)
+
+    async def one(r):
+        if not r.get("drive_id"):
+            return None
+        async with sem:
+            try:
+                return await drivedb.media_get(r["drive_id"])
+            except Exception as e:
+                log.info("Media Drive'dan olinmadi (%s)", type(e).__name__)
+                return None
+
+    return list(await asyncio.gather(*(one(r) for r in rows)))
 
 
 async def archive_media_get(ids: list[str]) -> dict[str, tuple[bytes, str]]:
@@ -701,7 +721,8 @@ async def archive_media_get(ids: list[str]) -> dict[str, tuple[bytes, str]]:
     if not oids:
         return {}
     rows = await _get_db().archive_media.find({"_id": {"$in": oids}}).to_list()
-    return {str(r["_id"]): (bytes(r["data"]), r.get("mime") or "") for r in rows}
+    blobs = await _fetch_media(rows)
+    return {str(r["_id"]): (b, r.get("mime") or "") for r, b in zip(rows, blobs) if b is not None}
 
 
 async def archive_stats() -> dict:
@@ -848,14 +869,22 @@ async def tg_set_owner(user_id: int) -> None:
 
 
 # ---------- ☁️ Google Drive tokeni (botdan /drive bilan qayta ulanganda) ----------
+# Bazaning o'zi Drive'da: uni o'qish uchun avval token kerak, shuning uchun token mahalliy faylda turadi
+# (DRIVE_TOKEN_FILE). Serverda (Render) disk har deployda tozalanadi, shuning uchun .env dagi
+# GOOGLE_OAUTH_REFRESH_TOKEN ham yangilanishi kerak (bot buni /drive da aytadi).
 async def drive_get_token() -> str | None:
-    doc = await _get_db().settings.find_one({"_id": "gdrive_token"})
-    return (doc or {}).get("refresh_token") or None
+    try:
+        with open(config.DRIVE_TOKEN_FILE, encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
 
 
 async def drive_set_token(token: str) -> None:
-    await _get_db().settings.update_one({"_id": "gdrive_token"},
-                                        {"$set": {"refresh_token": token, "ts": time.time()}}, upsert=True)
+    tmp = config.DRIVE_TOKEN_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(token)
+    os.replace(tmp, config.DRIVE_TOKEN_FILE)
 
 
 # ---------- 🤖 nazorat boti sessiyasi (qayta ishga tushganda qayta login — FloodWait bo'lmasin) ----------
@@ -1030,58 +1059,30 @@ async def ig_media_pending(limit: int = 10) -> list[dict]:
     return rows
 
 
-IG_MEDIA_QUOTA = 80 * 1024 * 1024
-IG_MEDIA_TARGET = 60 * 1024 * 1024
-_ig_media_puts = 0
-
-
-async def _prune_ig_media() -> None:
-    try:
-        db = _real_db()
-        st = await db.command("collStats", "ig_media")
-        total = int(st.get("size") or 0)
-        if total <= IG_MEDIA_QUOTA:
-            return
-        to_del, freed = [], 0
-        need = total - IG_MEDIA_TARGET
-        async for doc in db.ig_media.find({}, {"size": 1, "thread_id": 1, "msg_id": 1}).sort("ts", ASCENDING):
-            to_del.append(doc)
-            freed += int(doc.get("size") or 0)
-            if freed >= need:
-                break
-        if to_del:
-            await db.ig_media.delete_many({"_id": {"$in": [d["_id"] for d in to_del]}})
-            for d in to_del:
-                await db.ig_archive.update_one({"thread_id": d["thread_id"], "msg_id": d["msg_id"]},
-                                               {"$set": {"media_saved": False}})
-            log.info("MongoDB joy tejash: %d ta eski Instagram media tozalandi (~%.1f MB)",
-                     len(to_del), freed / 1024 / 1024)
-    except Exception:
-        pass
-
-
 async def ig_media_save(thread_id: str, msg_id: str, data: bytes, mime: str) -> None:
-    """Media faylni bazaga saqlaydi (HTML ichida ochilishi uchun)."""
-    global _ig_media_puts
-    from bson import Binary
+    """Media faylni Drive'ga yuklaydi (HTML ichida ochilishi uchun); bazada faqat havola."""
+    _id = f"{thread_id}:{msg_id}"
+    old = await _get_db().ig_media.find_one({"_id": _id}, {"drive_id": 1})
+    drive_id = await drivedb.media_put(f"ig_{thread_id}_{msg_id}", data, mime)
     await _get_db().ig_media.update_one(
-        {"_id": f"{thread_id}:{msg_id}"},
-        {"$set": {"thread_id": thread_id, "msg_id": msg_id, "data": Binary(data),
+        {"_id": _id},
+        {"$set": {"thread_id": thread_id, "msg_id": msg_id, "drive_id": drive_id,
                   "mime": mime, "size": len(data), "ts": time.time()}},
         upsert=True)
-    _ig_media_puts += 1
-    if _ig_media_puts % 20 == 0:
-        await _prune_ig_media()
+    if old and old.get("drive_id") and old["drive_id"] != drive_id:
+        await drivedb.media_delete(old["drive_id"])
 
 
 async def ig_media_get(thread_id: str, msg_ids: list[str]) -> dict[str, tuple[bytes, str]]:
     """{msg_id: (fayl, mime)} — HTML yasashda ishlatiladi. Faqat so'ralgan fayllar olinadi (xotirani
-    tejash uchun ro'yxat oldindan budjet bo'yicha qisqartiriladi). Binary — bytes'ning o'zi, nusxa olinmaydi."""
+    tejash uchun ro'yxat oldindan budjet bo'yicha qisqartiriladi). Fayllar Drive'dan (mahalliy kesh bilan)."""
     out: dict[str, tuple[bytes, str]] = {}
     if not msg_ids:
         return out
-    async for r in _get_db().ig_media.find({"thread_id": thread_id, "msg_id": {"$in": msg_ids}}):
-        out[r["msg_id"]] = (r["data"], r.get("mime") or "application/octet-stream")
+    rows = await _get_db().ig_media.find({"thread_id": thread_id, "msg_id": {"$in": msg_ids}}).to_list()
+    for r, blob in zip(rows, await _fetch_media(rows)):
+        if blob is not None:
+            out[r["msg_id"]] = (blob, r.get("mime") or "application/octet-stream")
     return out
 
 
@@ -1171,13 +1172,16 @@ async def group_clone_remove(chat_id: int) -> None:
 
 # ---------- zaxira ----------
 async def collection_names() -> list[str]:
-    return sorted(await _get_db().list_collection_names())
+    return sorted(await _real_db().list_collection_names())
 
 
 def raw_collection(name: str):
     """Zaxira/tiklash uchun to'g'ridan-to'g'ri kolleksiya."""
-    return _get_db()[name]
+    return _real_db()[name]
 
 
 async def ping() -> None:
-    await _get_db().command("ping")
+    """Holat nazorati: baza yuklanganmi va Drive'ga yozilyaptimi."""
+    problem = drivedb.problem(_real_db())
+    if problem:
+        raise RuntimeError(problem)

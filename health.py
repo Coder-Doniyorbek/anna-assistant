@@ -1,4 +1,4 @@
-"""Holat nazorati: MongoDB, OpenAI, VoiceLab va Telegram'ni muntazam tekshiradi.
+"""Holat nazorati: baza (Google Drive), OpenAI, VoiceLab va Telegram'ni muntazam tekshiradi.
 
 Biror qism ishdan chiqsa yoki qayta tiklansa — nazorat botiga BIR MARTA xabar yuboradi
 (har tekshiruvda takrorlamaydi).
@@ -111,7 +111,7 @@ class Monitor:
     async def check_once(self) -> dict[str, str | None]:
         self.round += 1
         await self._check_memory()
-        results = {"MongoDB": await self._check_mongo(), "Telegram": await self._check_telegram()}
+        results = {"Baza (Drive)": await self._check_mongo(), "Telegram": await self._check_telegram()}
         if self.round == 1 or self.round % OPENAI_EVERY == 0:
             results["OpenAI"] = await self._check_openai()
             if voicelab.enabled():

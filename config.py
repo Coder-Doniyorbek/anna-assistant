@@ -206,7 +206,6 @@ WEEKLY_REPORT_TIME = _str("WEEKLY_REPORT_TIME", "20:00")
 BACKUP_ENABLED = _bool("BACKUP_ENABLED", True)
 BACKUP_TIME = _str("BACKUP_TIME", "04:00")
 BACKUP_KEEP_DAYS = max(1, _int("BACKUP_KEEP_DAYS", 14))
-BACKUP_MEDIA = _bool("BACKUP_MEDIA", True)  # arxivdagi kichik media (archive_media) ham
 DRIVE_MEDIA_FILES = _bool("DRIVE_MEDIA_FILES", False)  # hujjat/fayllar (pdf, zip ...) ham yuklansinmi
 # Bir vaqtda faqat bitta nusxa ishlasin (ikki nusxa = bot har xabarni ikki marta yuboradi)
 SINGLE_INSTANCE = _bool("SINGLE_INSTANCE", True)
@@ -221,7 +220,17 @@ FALLBACK_TEXT = (
 KEEP_ONLINE = _bool("KEEP_ONLINE", True)  # dastur ishlayotganda akkaunt "online" ko'rinadi
 ONLINE_INTERVAL_SECONDS = max(30, _int("ONLINE_INTERVAL_SECONDS", 60))
 
-# --- MongoDB Atlas ---
+# --- Baza: Google Drive'da (drivedb.py) ---
+# Ishlayotganda baza xotirada turadi; o'zgarishlar har DB_FLUSH_SECONDS da Drive'ga jurnal bo'lib yoziladi,
+# har DB_SNAPSHOT_MINUTES da to'liq nusxa olinadi. Papka: GOOGLE_DRIVE_ROOT_FOLDER_ID / DRIVE_DB_FOLDER
+DRIVE_DB_FOLDER = _str("DRIVE_DB_FOLDER", "Anna DB")
+DB_FLUSH_SECONDS = max(5, _int("DB_FLUSH_SECONDS", 30))
+DB_SNAPSHOT_MINUTES = max(5, _int("DB_SNAPSHOT_MINUTES", 30))
+MEDIA_CACHE_DIR = _path(_str("MEDIA_CACHE_DIR", ".media_cache"))   # Drive'dagi media fayllarning mahalliy keshi
+MEDIA_CACHE_MB = max(0, _int("MEDIA_CACHE_MB", 300))
+DRIVE_TOKEN_FILE = _path(_str("DRIVE_TOKEN_FILE", ".gdrive_token"))  # botdan (/drive) olingan yangi token
+
+# --- MongoDB Atlas (eski) — faqat bir martalik ko'chirish uchun: python migrate_mongo_to_drive.py ---
 MONGODB_URI = _str("MONGODB_URI")
 MONGODB_DB = _str("MONGODB_DB", "anna_assistant")
 

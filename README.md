@@ -12,7 +12,7 @@ Loyiha shaxsiy Telegram akkauntingizda (bot emas, **userbot** — Telethon orqal
    Full Stack Developer | 🕒 14:35 | 🌧️ 18°C
    ```
 
-Ma'lumotlar **MongoDB Atlas**da saqlanadi.
+Ma'lumotlar (baza) **Google Drive**'ingizda saqlanadi — «Anna DB» papkasida (pastda: «💾 Baza Google Drive'da»).
 
 ## Fayllar
 
@@ -21,7 +21,7 @@ Ma'lumotlar **MongoDB Atlas**da saqlanadi.
 | `main.py` | Hammasini birga ishga tushiradi: kotiba + nazorat boti + bio |
 | `bio_updater.py` | Avtomatik bio (alohida ham ishga tushirsa bo'ladi) |
 | `tg_client.py` | Telegram login va maxfiy ma'lumotlarni yashiradigan logging |
-| `tg_login.py` | 🔑 Telegram akkauntni nazorat boti orqali ulash (telefon → kod → 2FA parol), sessiya MongoDB'da; `/tglogin`, `/tglogout` |
+| `tg_login.py` | 🔑 Telegram akkauntni nazorat boti orqali ulash (telefon → kod → 2FA parol), sessiya bazada; `/tglogin`, `/tglogout` |
 | `userbot.py`, `control_bot.py`, `ai.py` | Avtojavob kotiba |
 | `voicelab.py` | VoiceLab (voicelab.uz): ovozli xabarlarni matnga o'girish va o'zbekcha ayol ovozida javob (Madina) — ovozli javob faqat VoiceLab |
 | `finder.py` | Chatlardan aqlli qidirish: «Ali yuborgan manzilni top», «wifi parolini qidir» — matn, username, raqam, havola, rasm, fayl, lokatsiya (ism aytilmasa — barcha chatlardan) |
@@ -34,7 +34,10 @@ Ma'lumotlar **MongoDB Atlas**da saqlanadi.
 | `weekly.py` | Haftalik chat hisoboti: faol suhbatlar, kim o'chirdi/tahrirladi, kim javob kutyapti |
 | `backup.py`, `restore_backup.py` | Bazani har kuni Drive'ga zaxiralash (`Anna zaxira/<sana>/`) va undan tiklash: `python restore_backup.py <papka> --yes` |
 | `schedule.py` | Har kuni belgilangan vaqtda bajariladigan vazifalar uchun umumiy sikl |
-| `storage.py` | MongoDB Atlas bilan ishlash |
+| `storage.py` | Baza bilan ishlash (tarix, sozlamalar, arxiv ...) |
+| `memdb.py` | Xotiradagi baza (MongoDB so'rovlari bilan bir xil interfeys) |
+| `drivedb.py` | Bazani Google Drive'da saqlash: jurnal, to'liq nusxa, nusxa qulfi, media fayllar |
+| `migrate_mongo_to_drive.py` | Eski MongoDB Atlas bazasini Drive'ga bir marta ko'chirish |
 | `config.py` | `.env` dan sozlamalarni o'qish |
 
 ## 1. Kerakli narsalar
@@ -45,8 +48,9 @@ Ma'lumotlar **MongoDB Atlas**da saqlanadi.
    2. **API development tools** bo'limini oching.
    3. *App title* va *Short name* ga istalgan nom yozing (masalan `anna`), *Platform* — `Desktop`.
    4. **Create application** → `App api_id` va `App api_hash` ni `.env` ga ko'chiring.
-3. **MongoDB Atlas ulanish satri** — Atlas → *Database* → *Connect* → *Drivers*. Atlas → *Network Access* bo'limida
-   kompyuteringiz/serveringiz IP manzili ruxsat etilgan bo'lishi kerak.
+3. **Google Drive** — baza shu yerda saqlanadi: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
+   `GOOGLE_DRIVE_ROOT_FOLDER_ID` va `python drive_auth.py` bilan olingan `GOOGLE_OAUTH_REFRESH_TOKEN`
+   (Google Cloud'da OAuth ilovasini **In production** holatiga o'tkazing — «Testing»da token 7 kunda o'chadi).
 4. Faqat kotiba uchun: **Bot token** (@BotFather → `/newbot`, keyin botga **/start** bosing) va **OpenAI API key**.
 
 ## 2. O'rnatish
@@ -99,7 +103,7 @@ va qayta ishga tushiring: `python bio_updater.py` (faqat bio) yoki `python main.
 
 Shuning uchun:
 - Birinchi ishga tushishda (DRY_RUN rejimida ham) **hozirgi bio'ngiz zaxiralanadi**: mahalliy `bio_backup.json`
-  fayliga va MongoDB'dagi `bio_state` kolleksiyasiga.
+  fayliga va bazadagi `bio_state` kolleksiyasiga.
 - Zaxira **faqat bir marta** yoziladi va keyin hech qachon ustidan yozilmaydi.
 - Zaxira hech qayerga saqlanmasa, dastur bio'ni **o'zgartirmaydi**.
 - Asl bio'ni ko'rish va qaytarish:
@@ -145,7 +149,7 @@ Full Stack Developer | 🕒 14:35 | 🌤️ 7°C | “Ilm — saodat kaliti”
 
 **Ism yonida vaqt.** Familiyangiz yoniga joriy vaqt qo'shiladi: `Husan Suyunov 🕒 14:35`. U bio bilan **bitta
 so'rovda** yangilanadi, shuning uchun Telegram'ga qo'shimcha yuk tushmaydi. Asl ism-familiya ham `bio_backup.json`
-va MongoDB'ga saqlanadi, `--restore` ularni qaytaradi. O'chirish: `NAME_CLOCK_ENABLED=false`.
+va bazaga saqlanadi, `--restore` ularni qaytaradi. O'chirish: `NAME_CLOCK_ENABLED=false`.
 Ko'rinishni `NAME_TEMPLATE` orqali o'zgartirish mumkin (standart: `{last_name} 🕒 {time}`).
 
 **Ob-havo belgilari** (WMO kodlari): ☀️ ochiq (0), 🌤️ asosan ochiq (1), ⛅ qisman bulutli (2), ☁️ bulutli (3),
@@ -154,7 +158,7 @@ Harorat butun songa yaxlitlanadi (°C).
 
 ### 3.5. Xatolar qanday boshqariladi
 
-- **Ob-havo xizmati ishlamasa** — dastur to'xtamaydi. Oxirgi muvaffaqiyatli ob-havo (MongoDB'da ham saqlanadi,
+- **Ob-havo xizmati ishlamasa** — dastur to'xtamaydi. Oxirgi muvaffaqiyatli ob-havo (bazada ham saqlanadi,
   qayta ishga tushganda ham ishlatiladi) 3 soatgacha ko'rsatiladi. Undan eski bo'lsa `🌡️ --°C` chiqadi.
   Qayta urinish har `WEATHER_RETRY_SECONDS` da.
 - **Telegram FloodWait** — Telegram aytgan vaqtcha kutib, keyin davom etadi.
@@ -162,7 +166,7 @@ Harorat butun songa yaxlitlanadi (°C).
 - **Bio o'zgarmagan bo'lsa** Telegram'ga so'rov yuborilmaydi.
 - **Bio juda uzun bo'lsa** — avval ob-havo, keyin vaqt qismi tashlab yuboriladi (`BIO_PREFIX` qoladi).
 - **API_ID/API_HASH noto'g'ri** yoki **session bekor qilingan** bo'lsa — tushunarli xabar chiqadi va to'xtaydi.
-- **MongoDB ishlamasa** — bio mahalliy `bio_backup.json` zaxirasi bilan ishlashda davom etadi.
+- **Baza (Drive) ishlamasa** — bio mahalliy `bio_backup.json` zaxirasi bilan ishlashda davom etadi.
 
 **Nega standart 5 daqiqa?** Har daqiqada yangilash kuniga ~1440 ta so'rov degani va akkauntga FloodWait cheklovi
 qo'yilishi mumkin. 300 soniyada soat 5 daqiqalik qadam bilan yangilanadi (14:30, 14:35, ...). Xohlasangiz
@@ -259,7 +263,7 @@ Dastur to'xtatilganda (Ctrl+C) akkaunt "offline" holatiga qaytariladi.
 
 ## 6. Botdan boshqarish, hisobot va nazorat
 
-`.env` ni tahrirlash va dasturni qayta ishga tushirish shart emas — bu sozlamalar MongoDB'da saqlanadi
+`.env` ni tahrirlash va dasturni qayta ishga tushirish shart emas — bu sozlamalar bazada saqlanadi
 va qayta ishga tushganda ham saqlanib qoladi.
 
 **Menyu:** nazorat botida pastdagi **/** yoki ☰ **Menyu** tugmasini bosing — barcha buyruqlar tavsifi bilan chiqadi.
@@ -277,7 +281,7 @@ rejim (🤖 Aqlli / 🟢 Doim / ⚪️ O'chiq), bio yoqish/to'xtatish, iqtibos, 
 | `/online on` / `/online off` | Akkauntni online ko'rsatish |
 | `/report` | Bugungi hisobot |
 | `/usage` | Bugungi AI sarfi va limitlar |
-| `/health` | MongoDB, OpenAI, Telegram holatini hozir tekshirish |
+| `/health` | Baza (Drive), OpenAI, Telegram holatini hozir tekshirish |
 
 **Kunlik hisobot** har kuni `REPORT_TIME` (standart 21:00) da keladi:
 
@@ -295,8 +299,8 @@ rejim (🤖 Aqlli / 🟢 Doim / ⚪️ O'chiq), bio yoqish/to'xtatish, iqtibos, 
 kotiba AI'siz ishlaydi: shablon matn bir marta yuboriladi, xabarlar baribir sizga yetkaziladi. Limit tugagani
 haqida botga kuniga bir marta xabar keladi.
 
-**Holat nazorati.** Har 5 daqiqada MongoDB va Telegram, har 30 daqiqada OpenAI tekshiriladi. Biror qism
-ishdan chiqsa — `❌ MongoDB ishlamayapti`, tiklansa — `✅ MongoDB qayta ishlayapti` (har tekshiruvda takrorlanmaydi).
+**Holat nazorati.** Har 5 daqiqada baza (Drive) va Telegram, har 30 daqiqada OpenAI tekshiriladi. Biror qism
+ishdan chiqsa — `❌ Baza (Drive) ishlamayapti`, tiklansa — `✅ Baza (Drive) qayta ishlayapti` (har tekshiruvda takrorlanmaydi).
 Bio, online yoki hisobot qismi xato bilan to'xtasa ham botga xabar keladi, qolgan qismlar ishlashda davom etadi.
 
 ## 6.1. 💰 Shaxsiy buxgalter (kirim-chiqim hisobi)
@@ -345,7 +349,7 @@ Instagram akkauntingiz nazorat botiga ulanadi va botdan boshqariladi: **📸 Ins
    F12 → *Application* → *Cookies* → `sessionid` qiymatini nusxalang → botga `/igsession QIYMAT`.
    Bu yo'l login bosqichini chetlab o'tadi, shuning uchun serverda ishonchliroq.
 
-Faqat sessiya MongoDB'da saqlanadi — dastur qayta ishga tushganda login so'ralmaydi. Chiqish: `/iglogout`.
+Faqat sessiya bazada saqlanadi — dastur qayta ishga tushganda login so'ralmaydi. Chiqish: `/iglogout`.
 
 > **«Your version of Instagram is out of date» / `ClientNeedsUpgradeError`** — bu `instagrapi` ning ma'lum
 > xatosi (GitHub #2971, #2881): Instagram aslida boshqa narsani so'ragan bo'ladi (odatda server IP'sidan
@@ -358,7 +362,7 @@ Faqat sessiya MongoDB'da saqlanadi — dastur qayta ishga tushganda login so'ral
 |---|---|
 | 🔥 Bir martalik media | Kimdir Direct'da bir marta ko'riladigan (yoki «qayta ko'rish mumkin») rasm/video yuborsa — dastur uni **ochmasdan** yuklab oladi va botga oddiy, saqlasa bo'ladigan holda yuboradi. Instagram'da media «ochilmagan» bo'lib qoladi, yuboruvchiga hech narsa bildirilmaydi |
 | 🤖 Avtojavob | Anna Direct'dagi shaxsiy yozishmalarga ham javob beradi. Telegram rejimiga (`/auto`, `/on`, `/off`) bo'ysunadi; Instagram'da o'zingiz yozsangiz — o'sha chatda 120 daqiqa jim turadi. Guruhlar va «So'rovlar» papkasiga javob bermaydi |
-| 🗂 Arxiv | Har bir yozishma **avtomatik** arxivlanadi (MongoDB). Kimdir xabarini **qaytarib olsa** (unsend) — botga matni bilan xabar keladi va arxivda qizil belgi bilan qoladi |
+| 🗂 Arxiv | Har bir yozishma **avtomatik** arxivlanadi (baza). Kimdir xabarini **qaytarib olsa** (unsend) — botga matni bilan xabar keladi va arxivda qizil belgi bilan qoladi |
 | 📥 Xabarlar botga | Direct'ga kelgan har bir yangi xabar botga keladi |
 | 🖼 Rasm/video/ovozni saqlash | Yozishmalardagi **rasm, video, ovozli xabar va GIF** arxivga yuklab olinadi. Suhbatdosh keyin o'chirsa ham sizda qoladi. Bir martalik media ham shu yerga tushadi |
 | ☁️ Drive'ga saqlash | Har bir chat Google Drive'dagi **`Instagram/`** papkasiga HTML fayl bo'lib yuklanadi va o'zgargan sayin yangilanib boradi. Katta fayllar asl holida `Instagram/<chat>/` papkasiga ketadi |
@@ -564,7 +568,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q tests
 ```
 
-Testlar haqiqiy `.env`, Telegram, OpenAI va MongoDB'ga **tegmaydi** (soxta obyektlar ishlatiladi), 3 soniyada o'tadi.
+Testlar haqiqiy `.env`, Telegram, OpenAI va Google Drive'ga **tegmaydi** (soxta obyektlar ishlatiladi), 3 soniyada o'tadi.
 Har bir o'zgarishdan keyin ishga tushiring — eski funksiyalar buzilmaganini ko'rsatadi.
 
 > `main.py` va `bio_updater.py` ni **bir vaqtda** ishga tushirmang — ikkalasi bitta `anna.session` faylini
@@ -583,7 +587,7 @@ Muhim nuqtalar:
 - **Telegram akkaunt bot orqali ulanadi** — serverda terminal yo'q, shuning uchun sessiya topilmasa Anna nazorat
   botini ishga tushiradi va **botda** so'raydi: telefon raqam → Telegram kodi → (yoqilgan bo'lsa) 2FA parol.
   - Kodni **bo'sh joy bilan** yuboring: `1 2 3 4 5` — bo'sh joysiz yozilsa, Telegram kodni darhol bekor qiladi.
-  - Kod va parolli xabarlar botda darhol o'chiriladi. Kirilgach sessiya MongoDB'da saqlanadi — keyingi
+  - Kod va parolli xabarlar botda darhol o'chiriladi. Kirilgach sessiya bazada saqlanadi — keyingi
     ishga tushishlarda so'ralmaydi.
   - Login faqat akkaunt egasiga ruxsat: `OWNER_ID` (.env) yoki bazadagi oxirgi egasi. Birinchi marta (ikkalasi ham
     bo'lmasa) logda `/tglogin 123456` ko'rinishidagi bir martalik kod chiqadi — shuni botga yuborasiz.
@@ -596,11 +600,13 @@ Muhim nuqtalar:
   `cookies.txt` matnini to'liq qo'ying. Bot uni `/etc/secrets/cookies.txt` dan o'zi topadi (`YT_COOKIES` shart emas).
   Yoki fayl o'rniga: Environment'ga `YT_COOKIES_B64` = cookies.txt ning base64 ko'rinishi (bitta qator).
   Cookie topilmasa, bot xato xabarida Secret Files ichida qanday fayllar borligini yozadi.
-- **MongoDB Atlas → Network Access** da `0.0.0.0/0` ruxsat etilgan bo'lsin (Render IP'si o'zgarib turadi).
+- Baza Google Drive'da: Render → Environment'da `GOOGLE_OAUTH_*` va `GOOGLE_DRIVE_ROOT_FOLDER_ID` bo'lishi shart.
+  Botda `/drive` → «🔑 Qayta ulash» qilsangiz, bot yangi tokenni yuboradi — uni Render'dagi
+  `GOOGLE_OAUTH_REFRESH_TOKEN` ga qo'ying (server diski har deployda tozalanadi).
 - Environment o'zgaruvchisini saqlaganingizda Render servisni **qayta ishga tushiradi** — logda ketma-ket
   `Instance restarted` ko'rinsa, odatda sababi shu (xato emas).
 - Logda ishga tushish bosqichlari va **xotira sarfi** ko'rinadi (`1/6` … `6/6`). Bot jim bo'lib qolsa,
-  **oxirgi raqam** qayerda to'xtaganini aytadi: `2/6` — MongoDB, `3/6` — boshqa nusxa ishlab turibdi,
+  **oxirgi raqam** qayerda to'xtaganini aytadi: `2/6` — Google Drive, `3/6` — boshqa nusxa ishlab turibdi,
   `4/6` — shaxsiy akkaunt, `5/6` — nazorat boti (`BOT_TOKEN`).
 - Logda xato ko'rinmasdan `Instance restarted` takrorlansa va xotira 400 MB dan oshib borsa — server
   xotira chegarasiga yetgan (bepul tarifda 512 MB). Bot og'ir ishlardan keyin xotirani o'zi tozalaydi.
@@ -611,16 +617,40 @@ Muhim nuqtalar:
 - Bepul tarifda servis uzoq jim turganda uxlab qolishi mumkin — o'sha vaqtda kelgan **bir martalik media
   saqlanmaydi**. Doimiy ishlashi uchun to'lovli tarif kerak.
 
+## 💾 Baza Google Drive'da
+
+MongoDB Atlas kerak emas: baza Google Drive'ingizda, `<GOOGLE_DRIVE_ROOT_FOLDER_ID>/Anna DB/` papkasida turadi.
+
+- Ishlayotganda baza **xotirada** (tez), o'zgarishlar har **30 soniyada** (`DB_FLUSH_SECONDS`) Drive'ga
+  `journal/` ga yoziladi, har **30 daqiqada** (`DB_SNAPSHOT_MINUTES`) to'liq nusxa `snapshot/` ga olinadi.
+- Ishga tushishda: `manifest.json` → to'liq nusxa → undan keyingi jurnallar. To'xtatilganda (Ctrl+C, Render
+  qayta deploy) oxirgi o'zgarishlar yozib qo'yiladi. Kutilmagan o'chishda ko'pi bilan oxirgi 30 soniya yo'qoladi.
+- Arxivdagi rasm/ovozli xabarlar `media/` da alohida fayl; o'qilganlari kompyuter/serverda keshlanadi
+  (`MEDIA_CACHE_MB`).
+- Bitta nusxa qulfi ham Drive'da (`lock.json`): yangi nusxa eskisi to'xtab, bazani yozib bo'lishini kutadi.
+- Kunlik zaxira (`Anna zaxira/<sana>/`) avvalgidek olinadi — eski kunga qaytish uchun `restore_backup.py`.
+- ⚠️ Bazani o'qish uchun Drive tokeni kerak. Token o'lsa (`invalid_grant`), Anna ishga tushmaydi:
+  `python drive_auth.py` bilan yangisini olib `.env` / Render Environment'ga qo'ying.
+
+**MongoDB Atlas'dan ko'chirish (bir marta):**
+
+1. Anna'ni hamma joyda to'xtating (Render'da — *Suspend*), aks holda Atlas'ga yozishda davom etadi.
+2. Kompyuterda, `.env` da eski `MONGODB_URI` turgan holda: `python migrate_mongo_to_drive.py`
+   (Drive'da baza allaqachon bo'lsa — `--force`). Media fayllar yuklanadi (uzilsa — qayta ishga tushiring,
+   yuklanganlari o'tkazib yuboriladi), oxirida har kolleksiyadagi yozuvlar soni Atlas bilan solishtiriladi.
+3. Yangi kodni deploy qiling va Anna'ni ishga tushiring.
+4. Hammasi joyida bo'lsa — `.env` va Render'dan `MONGODB_URI` ni o'chiring; Atlas'ni xohlaganingizda o'chirasiz.
+
 ## ⚠️ Xavfsizlik
 
 - **`anna.session`** — bu fayl akkauntingizga parolsiz **to'liq kirish** beradi. Uni hech kimga bermang, chatga yoki
   bulutga yuklamang, git'ga qo'shmang (`.gitignore` da bor). Agar fayl begonaga tushib qolgan deb o'ylasangiz:
   Telegram → *Settings → Devices* → shu sessiyani tugating, faylni o'chiring va qayta login qiling.
-- **`.env`** — API_HASH, MongoDB paroli, bot token va OpenAI kalitini saqlaydi. U `.gitignore` da. Parollar tasodifan
-  chatga yoki git'ga tushib qolsa, ularni darhol almashtiring (MongoDB Atlas → *Database Access* → *Edit password*).
-- Loglarda API_HASH, telefon raqami, token, MongoDB URI va tasdiqlash kodi yashiriladi (`***`).
-- **Instagram sessiyasi** MongoDB'dagi `instagram` kolleksiyasida — u ham akkauntga parolsiz kirish beradi. Shuning
-  uchun u Drive zaxirasiga qo'shilmaydi. Shubha bo'lsa: `/iglogout` va Instagram → *Sozlamalar → Hisoblar
+- **`.env`** — API_HASH, Google tokeni, bot token va OpenAI kalitini saqlaydi. U `.gitignore` da. Parollar tasodifan
+  chatga yoki git'ga tushib qolsa, ularni darhol almashtiring (Google: myaccount.google.com → *Security* → *Third-party access* dan ruxsatni bekor qiling).
+- Loglarda API_HASH, telefon raqami, token, MongoDB URI (eski) va tasdiqlash kodi yashiriladi (`***`).
+- **Baza Google Drive'ingizda** («Anna DB» papkasi) — ichida Telegram/Instagram sessiyalari ham bor (akkauntga
+  parolsiz kirish beradi). Bu papkani hech kim bilan **ulashmang**. Instagram sessiyasi kunlik zaxiraga qo'shilmaydi. Shubha bo'lsa: `/iglogout` va Instagram → *Sozlamalar → Hisoblar
   markazi → Parol va xavfsizlik → Qayerdan kirilgan* dan sessiyani tugating.
 - Papka OneDrive'da bo'lsa, session fayl ham bulutga sinxronlanadi — loyihani sinxronlanmaydigan papkaga
   ko'chirish yoki serverga qo'yish tavsiya etiladi.

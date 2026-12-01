@@ -113,6 +113,12 @@ class FakeStorage:
         if self.d_ping_error:
             raise self.d_ping_error
 
+    async def load(self, retry_forever=True):
+        return True
+
+    async def close(self):
+        pass
+
     async def get_stats(self, day=None):
         return self.d_stats
 

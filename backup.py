@@ -1,7 +1,8 @@
-"""MongoDB bazasini har kuni Google Drive'ga zaxiralash: <asosiy papka>/Anna zaxira/YYYY-MM-DD/<kolleksiya>.jsonl.gz
+"""Bazani har kuni Google Drive'ga zaxiralash: <asosiy papka>/Anna zaxira/YYYY-MM-DD/<kolleksiya>.jsonl.gz
 
 Har bir kolleksiya qatorma-qator (oqim bilan) siqilgan faylga yoziladi — katta arxiv ham xotiraga to'liq
 yuklanmaydi. Eski zaxiralar BACKUP_KEEP_DAYS kundan keyin Drive savatiga tashlanadi.
+Bu — sanalar bo'yicha tarix (BACKUP_KEEP_DAYS kun). Ishlayotgan bazaning o'zi «Anna DB» papkasida (drivedb.py).
 Tiklash: `python restore_backup.py <yuklab olingan papka> --yes`
 """
 import asyncio
@@ -23,7 +24,7 @@ import storage
 log = logging.getLogger("backup")
 
 FOLDER = "Anna zaxira"
-# locks — vaqtinchalik qulf; instagram — Instagram sessiyasi (akkauntga to'liq kirish beradi, Drive'ga chiqmasin)
+# locks — vaqtinchalik qulf; instagram — Instagram sessiyasi (zaxira papkasiga alohida nusxasi chiqmasin)
 SKIP = {"locks", "instagram"}
 JSON_OPTS = json_util.CANONICAL_JSON_OPTIONS  # ObjectId, Binary, sana turlari aynan tiklanadi
 
@@ -66,7 +67,7 @@ async def run_backup() -> dict:
     root = await gdrive.ensure_folder(FOLDER)
     day_folder = await gdrive.ensure_folder(today.isoformat(), parent=root)
     names = [n for n in await storage.collection_names()
-             if n not in SKIP and (config.BACKUP_MEDIA or n != "archive_media")]
+             if n not in SKIP]
     # bir kunda qayta olinsa — o'sha kungi fayllar yangilanadi (nusxalar ko'paymaydi)
     existing = {f["name"]: f["id"] for f in await gdrive.list_children(day_folder)}
     tmp = tempfile.mkdtemp(prefix="anna_backup_")

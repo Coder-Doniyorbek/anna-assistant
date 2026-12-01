@@ -1,7 +1,7 @@
 """Bitta nusxa kafolati: Anna bir vaqtda faqat bitta joyda ishlaydi.
 
 Dastur ikki joyda (masalan, serverda va kompyuterda, yoki qayta joylashda eski va yangi nusxa) birga ishlasa,
-bot har bir xabarga ikki marta javob beradi. Shuning uchun MongoDB'da umumiy "qulf" saqlanadi:
+bot har bir xabarga ikki marta javob beradi. Shuning uchun Google Drive'da umumiy "qulf" (lock.json) saqlanadi:
 - ishlayotgan nusxa har HEARTBEAT soniyada qulfni yangilab turadi;
 - yangi nusxa qulf band bo'lsa kutib turadi va eskisi to'xtagach (qulf TTL soniya yangilanmasa) ishni oladi.
 """

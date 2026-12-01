@@ -24,7 +24,7 @@ SCOPE = "https://www.googleapis.com/auth/drive"
 FIELDS = "id,webViewLink"
 
 _token: tuple[str, float] = ("", 0.0)
-# Botdan qayta ulanganda (/drive) olingan refresh token — MongoDB'da saqlanadi va .env dagidan ustun turadi
+# Botdan qayta ulanganda (/drive) olingan refresh token — mahalliy faylda (DRIVE_TOKEN_FILE), .env dagidan ustun
 _saved_refresh = ""
 _auth_hook = None        # token o'lganda egasiga BITTA xabar (control_bot.drive_auth_alert)
 _auth_alerted = ""       # qaysi token uchun xabar berilgan (har qism alohida xabar yubormasin)
@@ -69,13 +69,13 @@ def is_auth_error(e: BaseException) -> bool:
 
 
 async def load_token() -> None:
-    """Botdan olingan tokenni bazadan o'qiydi (ishga tushishda)."""
+    """Botdan olingan tokenni mahalliy fayldan o'qiydi (ishga tushishda)."""
     global _saved_refresh
     import storage
     try:
         _saved_refresh = await storage.drive_get_token() or ""
     except Exception as e:
-        log.warning("Drive tokeni bazadan o'qilmadi (%s)", type(e).__name__)
+        log.warning("Drive tokeni fayldan o'qilmadi (%s)", type(e).__name__)
 
 
 def auth_url(state: str) -> str:
@@ -97,7 +97,7 @@ def parse_redirect(text: str) -> tuple[str, str] | None:
 
 
 async def authorize(code: str) -> None:
-    """Google bergan kodni refresh tokenga almashtiradi va bazaga saqlaydi."""
+    """Google bergan kodni refresh tokenga almashtiradi va mahalliy faylga saqlaydi."""
     global _saved_refresh, _token, _auth_alerted
     import storage
     async with _client() as c:
@@ -336,6 +336,42 @@ async def list_children(parent: str, folders_only: bool = False) -> list[dict]:
             token = body.get("nextPageToken")
             if not token:
                 return out
+
+
+async def download_to(file_id: str, path: str) -> int:
+    """Faylni diskka oqim bilan yuklab oladi (katta fayl xotiraga to'liq o'qilmaydi). Yozilgan baytlar soni."""
+    async with _client() as c:
+        auth = {"Authorization": f"Bearer {await _access_token(c)}"}
+        async with c.stream("GET", f"{API}/files/{file_id}", headers=auth,
+                            params={"alt": "media", "supportsAllDrives": "true"}) as r:
+            if r.status_code != 200:
+                await r.aread()
+                raise DriveError(r.status_code, _reason(r))
+            n = 0
+            with open(path, "wb") as f:
+                async for chunk in r.aiter_bytes(1024 * 1024):
+                    f.write(chunk)
+                    n += len(chunk)
+            return n
+
+
+async def download(file_id: str) -> bytes:
+    """Kichik faylni (media, json) xotiraga yuklab oladi."""
+    async with _client() as c:
+        auth = {"Authorization": f"Bearer {await _access_token(c)}"}
+        r = await c.get(f"{API}/files/{file_id}", headers=auth, params={"alt": "media", "supportsAllDrives": "true"})
+        if r.status_code != 200:
+            raise DriveError(r.status_code, _reason(r))
+        return r.content
+
+
+async def delete(file_id: str) -> None:
+    """Faylni BUTUNLAY o'chiradi (savatga emas — savatdagilar ham Drive hajmini egallaydi)."""
+    async with _client() as c:
+        auth = {"Authorization": f"Bearer {await _access_token(c)}"}
+        r = await c.delete(f"{API}/files/{file_id}", headers=auth, params={"supportsAllDrives": "true"})
+        if r.status_code not in (200, 204, 404):
+            raise DriveError(r.status_code, _reason(r))
 
 
 async def trash(file_id: str) -> None:

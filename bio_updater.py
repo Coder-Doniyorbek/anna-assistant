@@ -25,7 +25,6 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pymongo.errors import PyMongoError
 from telethon import TelegramClient, errors
 from telethon.tl.functions.account import UpdateProfileRequest
 from telethon.tl.functions.users import GetFullUserRequest
@@ -135,18 +134,18 @@ def _fetch_weather_sync() -> Weather:
 
 
 async def _safe_db(coro, what: str):
-    """MongoDB vaqtincha ishlamasa, bio yangilanishi to'xtab qolmasligi uchun."""
-    if not config.MONGODB_URI:  # Mongo sozlanmagan — faqat mahalliy zaxira
+    """Baza vaqtincha ishlamasa, bio yangilanishi to'xtab qolmasligi uchun."""
+    if not storage.is_ready():  # baza (Google Drive) yuklanmagan — faqat mahalliy zaxira
         coro.close()
         return None
     try:
         return await coro
-    except PyMongoError as e:
-        log.warning("MongoDB: %s saqlanmadi/o'qilmadi (%s)", what, type(e).__name__)
+    except Exception as e:
+        log.warning("Baza: %s saqlanmadi/o'qilmadi (%s)", what, type(e).__name__)
         return None
 
 
-# ---------- asl bio zaxirasi (mahalliy fayl + MongoDB) ----------
+# ---------- asl bio zaxirasi (mahalliy fayl + baza) ----------
 def backup_file(slot: int = 1) -> str:
     """1-akkaunt — BIO_BACKUP_FILE, 2-akkaunt — bio_backup2.json (asl bio'lar aralashmasin)."""
     if slot == 1:
@@ -184,7 +183,7 @@ def _write_local_backup(original: str, saved_at: float, path: str | None = None,
 
 
 async def get_original_bio(slot: int = 1) -> str | None:
-    """Zaxiradagi asl bio: avval mahalliy fayldan, bo'lmasa MongoDB'dan."""
+    """Zaxiradagi asl bio: avval mahalliy fayldan, bo'lmasa bazadan."""
     local = _read_local_backup(backup_file(slot))
     if local is not None:
         return local["original_bio"]
@@ -269,7 +268,7 @@ class BioUpdater:
             original, saved_at = local["original_bio"], local.get("saved_at", time.time())
         elif remote_original is not None:
             original, saved_at = remote_original, (state or {}).get("original_saved_at", time.time())
-            log.info("Asl bio zaxirasi MongoDB'dan tiklandi")
+            log.info("Asl bio zaxirasi bazadan tiklandi")
         else:
             original, saved_at = self.current_bio or "", time.time()
             log.info("Asl bio birinchi marta zaxiralanmoqda (%d belgi)", tg_len(original))
@@ -299,7 +298,7 @@ class BioUpdater:
         if "original_last_name" in state:
             self.orig_first = state.get("original_first_name") or self.current_first
             self.orig_last = state["original_last_name"]
-            log.info("Asl ism zaxirasi MongoDB'dan tiklandi")
+            log.info("Asl ism zaxirasi bazadan tiklandi")
         else:
             self.orig_first, self.orig_last = self.current_first, self.current_last
             log.info("Asl ism zaxiralandi: %s %s", self.orig_first, self.orig_last)
@@ -327,7 +326,7 @@ class BioUpdater:
         return None
 
     async def refresh_weather_if_due(self) -> bool:
-        """True qaytarsa — yangi ob-havo olindi (MongoDB'ga saqlash kerak)."""
+        """True qaytarsa — yangi ob-havo olindi (bazaga saqlash kerak)."""
         if time.time() < self.next_weather_at:
             return False
         try:
@@ -489,7 +488,7 @@ class BioUpdater:
     async def restore(self) -> None:
         original = await get_original_bio(self.slot)
         if original is None:
-            log.error("Asl bio zaxirasi topilmadi (%s ham, MongoDB ham bo'sh)", config.BIO_BACKUP_FILE)
+            log.error("Asl bio zaxirasi topilmadi (%s ham, baza ham bo'sh)", config.BIO_BACKUP_FILE)
             return
         local = _read_local_backup(self.backup_file) or {}
         state = {} if "original_last_name" in local else (
@@ -528,12 +527,11 @@ async def _main(args: argparse.Namespace) -> None:
 
     config.require("API_ID", "API_HASH")
     validate_settings()
-    if config.MONGODB_URI:
-        if not await storage.init(retry_forever=False):
-            log.warning("MongoDB hozircha ishlamayapti — faqat mahalliy %s zaxirasi ishlatiladi",
-                        config.BIO_BACKUP_FILE)
-    else:
-        log.warning("MONGODB_URI yo'q — faqat mahalliy %s zaxirasi ishlatiladi", config.BIO_BACKUP_FILE)
+    # Faqat o'qish uchun: alohida ishga tushirilganda o'zgarishlar Drive'ga yozilmaydi (main.py bilan birga
+    # ishlatmang — bio holati mahalliy zaxira faylida ham saqlanadi)
+    if not await storage.init(retry_forever=False):
+        log.warning("Baza (Google Drive) hozircha ishlamayapti — faqat mahalliy %s zaxirasi ishlatiladi",
+                    config.BIO_BACKUP_FILE)
 
     if args.show:  # Telegram'ga ulanish shart emas
         print(f"Asl bio zaxirasi: {await get_original_bio()!r}")

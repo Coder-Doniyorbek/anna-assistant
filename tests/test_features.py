@@ -171,7 +171,8 @@ def test_backup_uploads_and_restores_round_trip(google, monkeypatch, tmp_path, r
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     oid = ObjectId()
     colls = {"archive": _Coll([{"_id": oid, "text": "salom", "n": 5, "f": 1.5}]),
-             "archive_media": _Coll([{"_id": ObjectId(), "data": Binary(b"\x00\xffIMG")}]),
+             "archive_media": _Coll([{"_id": ObjectId(), "drive_id": "f1", "mime": "image/png", "size": 4},
+                                     {"_id": ObjectId(), "data": Binary(b"\x00\xffIMG")}]),  # MongoDB davridan
              "locks": _Coll([{"_id": "main"}])}
 
     async def names():
@@ -186,7 +187,7 @@ def test_backup_uploads_and_restores_round_trip(google, monkeypatch, tmp_path, r
     res = run(backup.run_backup())
     names_up = sorted(f["name"] for f in google.files.values())
     assert names_up == ["archive.jsonl.gz", "archive_media.jsonl.gz"]   # locks — zaxiralanmaydi
-    assert res["docs"] == 2 and res["removed"] == 2
+    assert res["docs"] == 3 and res["removed"] == 2
     assert sorted(google.trashed) == ["2020-01-01", "2020-01-02"]      # boshqalariga tegilmadi
     assert [p for p in tmp_path.iterdir() if p.name.startswith("anna_backup_")] == []
     run(backup.run_backup())                                          # bir kunda ikkinchi marta
@@ -201,7 +202,8 @@ def test_backup_uploads_and_restores_round_trip(google, monkeypatch, tmp_path, r
         run(restore_backup.restore_file(path, name))
     doc = target["archive"].ops[0]._doc
     assert doc == {"_id": oid, "text": "salom", "n": 5, "f": 1.5}      # turlar aynan tiklandi
-    assert bytes(target["archive_media"].ops[0]._doc["data"]) == b"\x00\xffIMG"
+    # media endi Drive'da alohida — bazada faqat havola; eski (fayli bazaning ichida) yozuv tiklanmaydi
+    assert [op._doc["drive_id"] for op in target["archive_media"].ops] == ["f1"]
 
 
 def test_backup_requires_drive(monkeypatch):

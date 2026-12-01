@@ -54,7 +54,7 @@ HELP = (
     "<b>Hisobot va nazorat</b>\n"
     "/report — bugungi hisobot (har kuni kechqurun avtomatik ham keladi)\n"
     "/usage — bugungi AI sarfi va limitlar\n"
-    "/health — MongoDB, OpenAI, Telegram holati\n\n"
+    "/health — baza (Drive), OpenAI, Telegram holati\n\n"
     "<b>Saqlash</b>\n"
     "/save &lt;havola&gt; — kanal/guruh xabaridagi mediani Saqlangan xabarlaringizga joylaydi. "
     "Havolaning o'zini yuborsangiz ham bo'ladi (akkauntingiz o'sha kanal a'zosi bo'lishi kerak)\n\n"
@@ -770,6 +770,7 @@ async def tg_logout(exit_after: float = 2.0) -> None:
     except Exception:
         pass
     log.warning("Telegram akkauntdan chiqildi — dastur qayta ishga tushish uchun to'xtaydi")
+    await storage.close()   # sessiya o'chirilgani Drive'ga yozilsin (os._exit finally'ni o'tkazib yuboradi)
     if config.SINGLE_INSTANCE:
         await instance.release()
     asyncio.get_running_loop().call_later(exit_after, os._exit, 0)
@@ -1158,11 +1159,21 @@ async def _drive_finish(event) -> None:
     archive.media_wake()
     instagram.drive_wake()
     instagram.media_wake()
+    if gdrive.refresh_token() != config.GOOGLE_OAUTH_REFRESH_TOKEN:
+        # Baza Drive'da: ishga tushishda uni o'qish uchun token kerak. Serverning diski (Render) har deployda
+        # tozalanadi — .env dagi token yangilanmasa, qayta ishga tushgach baza o'qilmaydi
+        await event.respond(
+            "⚠️ Muhim: baza Google Drive'da saqlanadi va Anna ishga tushganda shu token bilan o'qiladi.\n"
+            "Serverda (Render) ishlatsangiz: Render → Environment → GOOGLE_OAUTH_REFRESH_TOKEN ni quyidagi "
+            "qiymatga almashtiring (kompyuterda — .env faylida):\n\n"
+            f"{gdrive.refresh_token()}\n\n"
+            "Shundan keyin bu xabarni o'chirib yuboring (token Drive'ga to'liq kirish beradi).")
     if was_enabled:
         await status.edit("✅ Google Drive qayta ulandi — arxiv, media va zaxira yana yuklanmoqda.")
     else:   # Drive siklari ishga tushganda yoqilmagan edi — qayta ishga tushirib yoqamiz
         import os
         await status.edit("✅ Google Drive ulandi. Anna qayta ishga tushyapti (Drive qismlari yoqiladi)...")
+        await storage.close()   # o'zgarishlar Drive'ga yozilmasdan dastur to'xtamasin
         if config.SINGLE_INSTANCE:
             import instance
             await instance.release()
@@ -1483,7 +1494,7 @@ BOT_COMMANDS = [
     ("online", "🟢 Online ko'rinish: on | off"),
     ("yangixabar", "📩 «Yangi xabar» bildirishnomalari: on | off"),
     ("usage", "💸 Bugungi AI sarfi va limitlar"),
-    ("health", "🩺 MongoDB, OpenAI, Telegram holati"),
+    ("health", "🩺 Baza, OpenAI, Telegram holati"),
     ("tags", "🏷 Kontakt turlari ro'yxati"),
     ("tag", "🏷 Tur berish: /tag @user oila|mijoz|dost"),
     ("reply", "✍️ Javob: /reply chat_id matn"),
