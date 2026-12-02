@@ -159,10 +159,11 @@ class Monitor:
         await self._safe_alert(
             f"🧠 Xotira sarfi yuqori: {self.memory:.0f} MB (avtomatik tozalashdan keyin ham).\n"
             "Server chegarasi (masalan Render bepul tarifi — 512 MB) oshsa, dastur logga xato yozmasdan "
-            "qayta ishga tushadi. Eski arxiv xabarlari (30 kundan eskilari) avtomatik Google Drive'ga "
-            "ko'chiriladi — ko'proq bo'shatish uchun cold.py da HOT_DAYS ni kamaytiring (masalan 14). "
-            "Yana: Render → Environment'da MALLOC_ARENA_MAX=2, "
-            "IG_HTML_MEDIA_MB=20; oxirgi chora — INSTAGRAM_ENABLED=false."
+            "qayta ishga tushadi. Odatiy sarf ~300-350 MB (kutubxonalar + Telegram/Instagram ulanishlari); "
+            "undan oshsa — odatda og'ir ish (media bilan HTML eksport, YouTube, Instagram media) paytidagi cho'qqi. "
+            "Kamaytirish: Render → Environment'da MALLOC_ARENA_MAX=2, IG_HTML_MEDIA_MB=20; "
+            "oxirgi chora — INSTAGRAM_ENABLED=false. HOT_DAYS (cold.py) faqat quyidagi arxiv kolleksiyalari "
+            "katta bo'lsa yordam beradi."
             + (f"\n\nEng katta kolleksiyalar (JSON hajmi):\n{note}" if (note := collections_note()) else ""))
 
     async def check_once(self) -> dict[str, str | None]:
