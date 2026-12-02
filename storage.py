@@ -14,6 +14,7 @@ import time
 from pymongo import ASCENDING, DESCENDING
 from pymongo.errors import DuplicateKeyError
 
+import cold
 import config
 import drivedb
 import gdrive
@@ -489,6 +490,8 @@ async def archive_edit(chat_id: int, msg_id: int, text: str, ts: float) -> dict 
     """Tahrirlangan xabar: eski matn "edits" ga o'tadi. Arxivda bo'lmasa None."""
     db = _get_db()
     old = await db.archive.find_one({"chat_id": chat_id, "msg_id": msg_id}, _ARCHIVE_FIELDS)
+    if old is None and await cold.restore(chat_id, [msg_id]):     # eski xabar — Drive'dan qaytarildi
+        old = await db.archive.find_one({"chat_id": chat_id, "msg_id": msg_id}, _ARCHIVE_FIELDS)
     if old is None or (old.get("text") or "") == (text or ""):
         return old
     await db.archive.update_one(
@@ -503,6 +506,7 @@ async def archive_mark_deleted(chat_id: int | None, msg_ids: list[int], ts: floa
     """O'chirilgan deb belgilaydi va shu xabarlarni qaytaradi. chat_id=None — shaxsiy chat yoki oddiy
     guruh (Telegram qaysi chatligini aytmaydi, lekin u yerda xabar id lari akkaunt bo'yicha yagona)."""
     db = _get_db()
+    await cold.restore(chat_id, list(msg_ids))      # eski (Drive'dagi) xabarlar bo'lsa — xotiraga qaytadi
     query: dict = {"msg_id": {"$in": list(msg_ids)}, "deleted": {"$ne": True}}
     if chat_id is None:
         query["channel"] = False
@@ -667,6 +671,13 @@ async def archive_messages(chat_id: int, only_deleted: bool = False, limit: int 
     query: dict = {"chat_id": chat_id}
     if only_deleted:
         query["deleted"] = True
+    info = {} if only_deleted else await cold.chat_info(chat_id)   # o'chirilganlar doim xotirada
+    if info.get("cold_file"):
+        hot = await _get_db().archive.find(query, _ARCHIVE_FIELDS).sort("date", ASCENDING).to_list()
+        newer = sum(1 for d in hot if (d.get("date") or 0) > (info.get("cold_max_date") or 0))
+        if not limit or newer < limit:      # oxirgi `limit` ta xabarga Drive'dagi eskilari ham kerak
+            hot = await cold.merge(chat_id, hot, info)
+        return hot[-limit:] if limit else hot
     cursor = _get_db().archive.find(query, _ARCHIVE_FIELDS).sort("date", DESCENDING)
     if limit:
         cursor = cursor.limit(limit)
@@ -676,7 +687,8 @@ async def archive_messages(chat_id: int, only_deleted: bool = False, limit: int 
 async def archive_last_msg_id(chat_id: int) -> int:
     """Shu chatdan arxivdagi eng oxirgi xabar id si (yo'q bo'lsa 0) — keyingi nusxalash shundan davom etadi."""
     doc = await _get_db().archive.find_one({"chat_id": chat_id}, {"msg_id": 1}, sort=[("msg_id", DESCENDING)])
-    return int(doc["msg_id"]) if doc else 0
+    info = await cold.chat_info(chat_id)
+    return max(int(doc["msg_id"]) if doc else 0, int(info.get("cold_max_id") or 0))
 
 
 MEDIA_FETCH_PARALLEL = 6
@@ -727,8 +739,11 @@ async def archive_media_get(ids: list[str]) -> dict[str, tuple[bytes, str]]:
 
 async def archive_stats() -> dict:
     db = _get_db()
+    in_drive = sum(int(c.get("cold_count") or 0)
+                   for c in await db.archive_chats.find({"cold_count": {"$gt": 0}}, {"cold_count": 1}).to_list())
     return {
-        "messages": await db.archive.estimated_document_count(),
+        "messages": await db.archive.estimated_document_count() + in_drive,
+        "in_drive": in_drive,
         "deleted": await db.archive.count_documents({"deleted": True}),
         "chats": await db.archive_chats.estimated_document_count(),
     }
@@ -754,7 +769,16 @@ async def archive_search(chat_id: int | None, keywords: list[str], days: int | N
         query["date"] = {"$gte": time.time() - days * 86400}
     if only_them:
         query["out"] = False
-    return await _get_db().archive.find(query, _ARCHIVE_FIELDS).sort("date", DESCENDING).limit(limit).to_list()
+    rows = await _get_db().archive.find(query, _ARCHIVE_FIELDS).sort("date", DESCENDING).limit(limit).to_list()
+    # o'chirilgan/tahrirlanganlari doim xotirada; «hammasi» bitta chat bo'yicha so'ralsa — Drive'dagi eskilari ham
+    if everything and chat_id is not None:
+        info = await cold.chat_info(chat_id)
+        if info.get("cold_file") and (not days or query["date"]["$gte"] < (info.get("cold_max_date") or 0)):
+            from mongomock import filtering
+            hot = await _get_db().archive.find(query, _ARCHIVE_FIELDS).to_list()
+            rows = [d for d in await cold.merge(chat_id, hot, info) if filtering.filter_applies(query, d)]
+            rows = sorted(rows, key=lambda d: d.get("date") or 0, reverse=True)[:limit]
+    return rows
 
 
 async def archive_word_hits(chat_ids: list[int], keywords: list[str], limit: int = 30) -> dict[int, int]:

@@ -174,11 +174,11 @@ def test_storage_archive_flow(db):
         assert (await storage.archive_chat(5))["deleted"] == 2
         assert await storage.archive_last_msg_id(5) == 4
         stats = await storage.archive_stats()
-        assert stats == {"messages": 4, "deleted": 2, "chats": 1}
+        assert stats == {"messages": 4, "deleted": 2, "chats": 1, "in_drive": 0}
         week = await storage.archive_week_stats(time.time() - 86400)
         assert week["active"][0]["_id"] == 5 and week["deleted"][0]["n"] == 2
         with storage.use_slot(2):                                        # 2-akkaunt alohida
-            assert await storage.archive_stats() == {"messages": 0, "deleted": 0, "chats": 0}
+            assert await storage.archive_stats() == {"messages": 0, "deleted": 0, "chats": 0, "in_drive": 0}
     run(go())
 
 

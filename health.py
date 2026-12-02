@@ -122,9 +122,10 @@ class Monitor:
         await self._safe_alert(
             f"🧠 Xotira sarfi yuqori: {self.memory:.0f} MB (avtomatik tozalashdan keyin ham).\n"
             "Server chegarasi (masalan Render bepul tarifi — 512 MB) oshsa, dastur logga xato yozmasdan "
-            "qayta ishga tushadi. Yengillashtirish: serverda MALLOC_ARENA_MAX=2 muhit o'zgaruvchisini "
-            "qo'ying, .env da IG_HTML_MEDIA_MB ni kamaytiring (masalan 20); oxirgi chora — "
-            "INSTAGRAM_ENABLED=false.")
+            "qayta ishga tushadi. Eski arxiv xabarlari avtomatik Google Drive'ga ko'chiriladi "
+            f"(ARCHIVE_HOT_DAYS={config.ARCHIVE_HOT_DAYS} kundan eskilari) — ko'proq bo'shatish uchun .env da "
+            "ARCHIVE_HOT_DAYS ni kamaytiring (masalan 14). Yana: serverda MALLOC_ARENA_MAX=2, "
+            "IG_HTML_MEDIA_MB=20; oxirgi chora — INSTAGRAM_ENABLED=false.")
 
     async def check_once(self) -> dict[str, str | None]:
         self.round += 1

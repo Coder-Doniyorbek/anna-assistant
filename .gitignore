@@ -28,3 +28,4 @@ cookies*.txt
 .gdrive_token
 .gdrive_token.tmp
 .media_cache/
+.cold_cache/

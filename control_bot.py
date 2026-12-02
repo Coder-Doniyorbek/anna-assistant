@@ -1901,7 +1901,8 @@ async def _archive_panel() -> tuple[str, list]:
         f"Guruhlar: {'🟢 arxivlanadi' if groups else '⚪️ arxivlanmaydi'}\n"
         f"O'chirilganda xabar berish: {'🟢 yoqiq' if alerts else '⚪️ o‘chiq'}\n\n"
         f"💾 Saqlangan: {st.get('messages', '?')} ta xabar, {st.get('chats', '?')} ta chat\n"
-        f"🗑 O'chirilganlari: {st.get('deleted', '?')} ta\n"
+        + (f"☁️ Shundan {st['in_drive']} tasi (eski) RAM'da emas, Google Drive'da\n" if st.get("in_drive") else "")
+        + f"🗑 O'chirilganlari: {st.get('deleted', '?')} ta\n"
         f"{_drive_line()}{queue}\n\n"
         "Chatni tanlang — yozishmani HTML fayl qilib yuboraman. Nomi bo'yicha topish: "
         "<code>/arxiv Ali</code>"

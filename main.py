@@ -8,6 +8,7 @@ import ai
 import archive
 import backup
 import channels
+import cold
 import config
 import control_bot
 import deleted_accounts
@@ -226,6 +227,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
         background.append(supervise("Google Drive arxivi", archive.drive_loop(control_bot.alert)))
         background.append(supervise("Google Drive media", archive.drive_media_loop(user, control_bot.alert)))
         background.append(supervise("Bazani zaxiralash", backup.run(control_bot.alert)))
+        background.append(supervise("Eski arxivni Drive'ga ko'chirish", cold.run()))
     else:
         log.info("Google Drive arxivi o'chiq - .env da yo'q: %s", ", ".join(gdrive.missing()))
     background += [
