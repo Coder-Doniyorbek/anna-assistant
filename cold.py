@@ -9,7 +9,7 @@ har chat uchun alohida faylga ko'chiriladi va xotiradan olib tashlanadi:
         archive.index.gz               msg_id -> chat_id (shaxsiy chat/oddiy guruhda o'chirilgan xabarni
                                        topish uchun: Telegram qaysi chatligini aytmaydi)
 
-RAM'da qoladi: oxirgi ARCHIVE_HOT_DAYS kun, o'chirilgan va tahrirlangan xabarlar (qidiruv va hisobotlar
+RAM'da qoladi: oxirgi HOT_DAYS kun, o'chirilgan va tahrirlangan xabarlar (qidiruv va hisobotlar
 ular bilan ishlaydi) hamda Drive'ga yuklanishi kutilayotgan media. Eski xabar o'chirilsa yoki tahrirlansa —
 u Drive'dan avtomatik qaytariladi, ogohlantirish matni bilan keladi. Chat ko'rish, HTML eksport va AI
 xulosasi eski xabarlarni Drive'dan qo'shib oladi (mahalliy disk keshi orqali — har safar yuklanmaydi).
