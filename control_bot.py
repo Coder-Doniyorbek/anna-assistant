@@ -3212,6 +3212,7 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         await event.respond("\n".join(f"{'✅' if p is None else '❌'} {name}" + (f": {p}" if p else "")
                                       for name, p in results.items())
                             + f"\n🧠 Xotira: {health.memory_note()}"
+                            + (f"\n{note}" if (note := health.collections_note()) else "")
                             + f"\n\n🎤 {voicelab.describe()}"
                             + f"\n☁️ Google Drive: {await gdrive.check() or 'ishlayapti'}"
                             + f"\n📸 Instagram: {instagram.describe()}")

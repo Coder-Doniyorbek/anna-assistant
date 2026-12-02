@@ -76,3 +76,16 @@ def test_youtube_does_not_import_ytdlp_until_needed():
     loaded, available = out.stdout.split()
     assert loaded == "False"
     assert available == str(importlib.util.find_spec("yt_dlp") is not None)
+
+
+def test_biggest_collections_reports_heaviest_first(monkeypatch):
+    import storage
+    db = memdb.Database()
+    run(db.small.insert_one({"x": 1}))
+    run(db.big.insert_many([{"text": "a" * 500, "n": i} for i in range(300)]))
+    monkeypatch.setattr(storage, "_real_db", lambda: db)
+    rows = health.biggest_collections()
+    assert [r[0] for r in rows] == ["big", "small"]
+    assert rows[0][1] == 300 and rows[0][2] > 0.1
+    note = health.collections_note()
+    assert "big: 300 ta" in note and "\n" in note

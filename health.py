@@ -4,6 +4,7 @@ Biror qism ishdan chiqsa yoki qayta tiklansa — nazorat botiga BIR MARTA xabar 
 (har tekshiruvda takrorlamaydi).
 """
 import asyncio
+import itertools
 import logging
 
 import ai
@@ -67,6 +68,42 @@ def limit_malloc_arenas(arenas: int = 2) -> bool:
         return False
 
 
+def biggest_collections(n: int = 5, sample: int = 200) -> list[tuple[str, int, float]]:
+    """Xotiradagi eng katta kolleksiyalar: (nom, hujjatlar soni, taxminiy hajm MB).
+    Hajm — tasodifiy bo'lmagan namunaning (har k-hujjat) JSON uzunligidan hisoblanadi; Python'da
+    haqiqiy RAM bundan ~3-5 barobar ko'p, lekin qaysi kolleksiya «og'ir»ligini solishtirish uchun yetadi."""
+    try:
+        import drivedb
+        db = storage._real_db()
+    except Exception:
+        return []
+    out = []
+    for name, coll in list(db._colls.items()):
+        docs = coll._docs
+        count = len(docs)
+        if not count:
+            continue
+        step = max(1, count // sample)
+        total = taken = 0
+        picked = itertools.islice(docs.values(), 0, None, step)
+        for i, doc in enumerate(itertools.islice(picked, sample)):
+            try:
+                total += len(drivedb.dumps(doc))
+            except Exception:
+                total += 200
+            taken = i + 1
+        out.append((name, count, (total / max(taken, 1)) * count / 1048576))
+    out.sort(key=lambda r: -r[2])
+    return out[:n]
+
+
+def collections_note(n: int = 5) -> str:
+    rows = biggest_collections(n)
+    if not rows:
+        return ""
+    return "\n".join(f"  • {name}: {count:,} ta (~{mb:.1f} MB)".replace(",", " ") for name, count, mb in rows)
+
+
 def memory_note() -> str:
     mb = memory_mb()
     return f"{mb:.0f} MB" if mb else "aniqlanmadi"
@@ -125,7 +162,8 @@ class Monitor:
             "qayta ishga tushadi. Eski arxiv xabarlari (30 kundan eskilari) avtomatik Google Drive'ga "
             "ko'chiriladi — ko'proq bo'shatish uchun cold.py da HOT_DAYS ni kamaytiring (masalan 14). "
             "Yana: Render → Environment'da MALLOC_ARENA_MAX=2, "
-            "IG_HTML_MEDIA_MB=20; oxirgi chora — INSTAGRAM_ENABLED=false.")
+            "IG_HTML_MEDIA_MB=20; oxirgi chora — INSTAGRAM_ENABLED=false."
+            + (f"\n\nEng katta kolleksiyalar (JSON hajmi):\n{note}" if (note := collections_note()) else ""))
 
     async def check_once(self) -> dict[str, str | None]:
         self.round += 1
