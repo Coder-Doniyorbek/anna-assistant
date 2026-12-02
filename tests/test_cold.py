@@ -13,8 +13,8 @@ from test_drivedb import _reset_drivedb, db, drive  # noqa: F401 — fixture'lar
 @pytest.fixture
 def cold_env(monkeypatch, tmp_path, drive, db):  # noqa: F811
     monkeypatch.setattr(config, "COLD_CACHE_DIR", str(tmp_path / "cold"))
-    monkeypatch.setattr(config, "ARCHIVE_HOT_DAYS", 30)
-    monkeypatch.setattr(config, "ARCHIVE_COLD_MIN", 1)
+    monkeypatch.setattr(cold, "HOT_DAYS", 30)
+    monkeypatch.setattr(cold, "COLD_MIN", 1)
     monkeypatch.setattr(cold, "_folder", None)
     monkeypatch.setattr(cold, "_index", {})
     monkeypatch.setattr(cold, "_locks", {})

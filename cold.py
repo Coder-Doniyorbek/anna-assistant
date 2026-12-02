@@ -1,7 +1,7 @@
 """«Sovuq» arxiv: eski chat xabarlari RAM'da emas, Google Drive'da turadi.
 
 Butun baza ishlayotganda xotirada (memdb) turadi — arxiv xabarlari ko'paygani sari RAM ham o'sadi va server
-chegarasidan (Render bepul — 512 MB) oshib ketadi. Shuning uchun ARCHIVE_HOT_DAYS kundan eski xabarlar
+chegarasidan (Render bepul — 512 MB) oshib ketadi. Shuning uchun HOT_DAYS kundan eski xabarlar
 har chat uchun alohida faylga ko'chiriladi va xotiradan olib tashlanadi:
 
     <GOOGLE_DRIVE_ROOT_FOLDER_ID>/Anna DB/cold/
@@ -32,6 +32,9 @@ import storage
 
 log = logging.getLogger("cold")
 
+HOT_DAYS = 30              # shu kundan eski xabarlar RAM'dan Drive'ga ko'chiriladi (0 = hammasi RAM'da)
+COLD_HOURS = 6             # ko'chirish har necha soatda
+COLD_MIN = 20              # chatda kamida shuncha eski xabar bo'lsa ko'chadi
 FIRST_RUN_DELAY = 300      # ishga tushgandan keyin (baza yuklanib, hamma narsa joyiga tushgach)
 BATCH_CHATS = 25           # shuncha chatdan keyin indeks yoziladi va xabarlar xotiradan o'chiriladi
 _folder: str | None = None
@@ -41,7 +44,7 @@ stats = {"last_run": 0.0, "moved": 0, "chats": 0, "error": ""}
 
 
 def enabled() -> bool:
-    return config.ARCHIVE_HOT_DAYS > 0 and gdrive.enabled()
+    return HOT_DAYS > 0 and gdrive.enabled()
 
 
 def names(slot: int | None = None) -> tuple[str, str]:
@@ -239,7 +242,7 @@ async def merge(chat_id: int, hot: list[dict], info: dict | None = None) -> list
 async def restore(chat_id: int | None, msg_ids: list[int]) -> int:
     """O'chirilgan/tahrirlangan eski xabarlarni Drive'dan xotiraga qaytaradi (keyin odatdagidek belgilanadi).
     chat_id=None — shaxsiy chat/oddiy guruh: chat indeks orqali topiladi. Qaytarilganlar soni."""
-    if not msg_ids or config.ARCHIVE_HOT_DAYS <= 0:
+    if not msg_ids or HOT_DAYS <= 0:
         return 0
     coll, chats = names()
     db = _db()
@@ -282,10 +285,10 @@ async def move_old(slot: int) -> tuple[int, int]:
     db = _db()
     if coll not in db.names() or not await db[coll].estimated_document_count():
         return 0, 0
-    cutoff = time.time() - config.ARCHIVE_HOT_DAYS * 86400
+    cutoff = time.time() - HOT_DAYS * 86400
     q = cold_query(cutoff)
     cursor = await db[coll].aggregate([{"$match": q}, {"$group": {"_id": "$chat_id", "n": {"$sum": 1}}}])
-    groups = [r for r in await cursor.to_list() if r["n"] >= config.ARCHIVE_COLD_MIN]
+    groups = [r for r in await cursor.to_list() if r["n"] >= COLD_MIN]
     if not groups:
         return 0, 0
     groups.sort(key=lambda r: -r["n"])
@@ -349,9 +352,9 @@ async def run_once() -> tuple[int, int]:
 
 
 async def run() -> None:
-    """Fon vazifasi: har ARCHIVE_COLD_HOURS soatda eski xabarlarni Drive'ga ko'chiradi."""
+    """Fon vazifasi: har COLD_HOURS soatda eski xabarlarni Drive'ga ko'chiradi."""
     if not enabled():
-        log.info("Sovuq arxiv o'chiq (ARCHIVE_HOT_DAYS=0 yoki Drive ulanmagan)")
+        log.info("Sovuq arxiv o'chiq (HOT_DAYS=0 yoki Drive ulanmagan)")
         return
     await asyncio.sleep(FIRST_RUN_DELAY)
     while True:
@@ -362,4 +365,4 @@ async def run() -> None:
         except Exception as e:
             stats["error"] = gdrive.explain(e)
             log.warning("Eski arxivni Drive'ga ko'chirib bo'lmadi (%s) — keyingi safar", stats["error"])
-        await asyncio.sleep(max(1, config.ARCHIVE_COLD_HOURS) * 3600)
+        await asyncio.sleep(COLD_HOURS * 3600)

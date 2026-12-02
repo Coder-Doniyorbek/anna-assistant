@@ -152,11 +152,6 @@ ARCHIVE_EXPORT_LIMIT = _int("ARCHIVE_EXPORT_LIMIT", 5000)  # HTML da chatning ox
 EXPORT_MEDIA_MAX_KB = _int("EXPORT_MEDIA_MAX_KB", 2048)
 # Ishga tushganda mavjud chatlardan ham nusxa: birinchi marta har chatdan shuncha oxirgi xabar (0 = yo'q)
 ARCHIVE_SYNC_LIMIT = _int("ARCHIVE_SYNC_LIMIT", 1000)
-# Sovuq arxiv (cold.py): shu kundan eski xabarlar RAM'dan Google Drive'ga ko'chiriladi (0 = hammasi RAM'da).
-# O'chirilgan/tahrirlangan xabarlar va media navbatidagilar RAM'da qoladi
-ARCHIVE_HOT_DAYS = max(0, _int("ARCHIVE_HOT_DAYS", 30))
-ARCHIVE_COLD_HOURS = max(1, _int("ARCHIVE_COLD_HOURS", 6))   # ko'chirish har necha soatda
-ARCHIVE_COLD_MIN = max(1, _int("ARCHIVE_COLD_MIN", 20))      # chatda kamida shuncha eski xabar bo'lsa ko'chadi
 # --- Google Drive: chat arxivi Drive papkasiga HTML fayl bo'lib yuklanadi (har chatga bitta fayl) ---
 GOOGLE_OAUTH_CLIENT_ID = _str("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = _str("GOOGLE_OAUTH_CLIENT_SECRET")      # maxfiy!
