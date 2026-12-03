@@ -787,9 +787,9 @@ async def notify(chat_id: int, name: str, username: str | None, text: str,
     """reply_to: shu xabar bilan kelgan media (bot xabari) id si — bildirishnoma uning tagiga bog'lanadi."""
     if slot == 1 and not urgent and not runtime.get("new_msg_alerts"):
         return  # egasi «📩 Yangi xabar»ni o'chirgan (/yangixabar); 2-akkauntda har xabar doim keladi
-    head ="🔴 <b>SHOSHILINCH</b>\n" if urgent else "📩 <b>Yangi xabar</b>\n"
+    head = "🔴 <b>SHOSHILINCH</b> — sizga yozishdi\n" if urgent else "📩 <b>Yangi xabar</b> — sizga yozishdi\n"
     body = (
-        f"{head}{_acc_head(slot)}👤 {_who(name, username, chat_id)}\n\n"
+        f"{head}{_acc_head(slot)}⬅️ Kimdan: {_who(name, username, chat_id)}\n\n"
         f"💬 <i>{html.escape(text[:1000])}</i>\n"
     )
     if summary:
