@@ -55,7 +55,8 @@ HELP = (
     "<b>Hisobot va nazorat</b>\n"
     "/report — bugungi hisobot (har kuni kechqurun avtomatik ham keladi)\n"
     "/usage — bugungi AI sarfi va limitlar\n"
-    "/health — baza (Drive), OpenAI, Telegram holati\n\n"
+    "/health — baza (Drive), OpenAI, Telegram holati\n"
+    "/xotira — server xotirasi: qancha ishlatilyapti va jami qancha bor\n\n"
     "<b>Saqlash</b>\n"
     "/save &lt;havola&gt; — kanal/guruh xabaridagi mediani Saqlangan xabarlaringizga joylaydi. "
     "Havolaning o'zini yuborsangiz ham bo'ladi (akkauntingiz o'sha kanal a'zosi bo'lishi kerak)\n"
@@ -1604,6 +1605,7 @@ BOT_COMMANDS = [
     ("yangixabar", "📩 «Yangi xabar» bildirishnomalari: on | off"),
     ("usage", "💸 Bugungi AI sarfi va limitlar"),
     ("health", "🩺 Baza, OpenAI, Telegram holati"),
+    ("xotira", "🧠 Server xotirasi: ishlatilgan / jami"),
     ("tags", "🏷 Kontakt turlari ro'yxati"),
     ("tag", "🏷 Tur berish: /tag @user oila|mijoz|dost"),
     ("reply", "✍️ Javob: /reply chat_id matn"),
@@ -3201,6 +3203,27 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             f"Eng ko'p ishlatganlar:\n{top}",
             parse_mode="html",
         )
+
+    @_on(events.NewMessage(pattern=r"^/xotira\b", func=is_owner))
+    async def _xotira(event):
+        used = health.memory_mb()
+        limit = health.memory_limit_mb()
+        if not used:
+            await event.respond("🧠 Xotirani aniqlab bo'lmadi (bu tizimda /proc yo'q — masalan Windows).")
+            return
+        lines = ["🧠 <b>Server xotirasi</b>",f"Anna ishlatyapti: <b>{used:.0f} MB</b>"]
+        if limit:
+            pct = used / limit * 100
+            filled = min(10, round(pct / 10))
+            lines += [f"Jami (server limiti): <b>{limit:.0f} MB</b>",
+                      f"Bo'sh: {max(limit - used, 0):.0f} MB",
+                      f"{'🟩' * filled}{'⬜' * (10 - filled)} {pct:.0f}%",
+                      f"Ogohlantirish chegarasi: {health.memory_warn_mb():.0f} MB (limitning 80%)"]
+        else:
+            lines.append("Server limiti aniqlanmadi")
+        if note := health.collections_note():
+            lines += ["", "Bazadagi eng katta kolleksiyalar:", note]
+        await event.respond("\n".join(lines), parse_mode="html")
 
     @_on(events.NewMessage(pattern=r"^/health$", func=is_owner))
     async def _health(event):

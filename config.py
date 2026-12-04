@@ -183,6 +183,10 @@ IG_MEDIA_MAX_KB = _int("IG_MEDIA_MAX_KB", 3072)        # bazadagi nusxa (MongoDB
 IG_MEDIA_DRIVE_MAX_MB = _int("IG_MEDIA_DRIVE_MAX_MB", 100)   # Drive'ga shu hajmgacha
 IG_HTML_MEDIA_MB = _int("IG_HTML_MEDIA_MB", 40)        # bitta HTML faylga joylanadigan media hajmi
 
+# Sovuq arxiv (cold.py): shu kundan eski xabarlar RAM'dan Drive'ga ko'chiriladi. 0 = hammasi RAM'da
+# (xotira ko'p serverda — qidiruv va eksport tezroq, Drive'dan qayta yuklanmaydi)
+HOT_DAYS = max(0, _int("HOT_DAYS", 30))
+
 # --- ▶️ YouTube'dan yuklash (youtube.py): havolani botga tashlang -> sifatni tanlaysiz ---
 YT_ENABLED = _bool("YT_ENABLED", True)
 YT_MAX_MB = _int("YT_MAX_MB", 2000)         # Telegram bot yubora oladigan eng katta fayl (2 GB)

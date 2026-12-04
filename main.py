@@ -105,7 +105,7 @@ async def _health_http(reader: asyncio.StreamReader, writer: asyncio.StreamWrite
     """Hosting health-check uchun: har qanday so'rovga «200 OK» + joriy bosqich va oxirgi xato."""
     try:
         await asyncio.wait_for(reader.read(1024), timeout=5)
-        body = f"OK\nBosqich: {STATUS['stage']}\n"
+        body = f"OK\nBosqich: {STATUS['stage']}\nXotira: {health.memory_note()}\n"
         if STATUS["error"]:
             body += f"Oxirgi xato: {STATUS['error']}\n"
         data = body.encode("utf-8")

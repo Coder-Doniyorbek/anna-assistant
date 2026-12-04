@@ -32,7 +32,7 @@ import storage
 
 log = logging.getLogger("cold")
 
-HOT_DAYS = 30              # shu kundan eski xabarlar RAM'dan Drive'ga ko'chiriladi (0 = hammasi RAM'da)
+HOT_DAYS = config.HOT_DAYS  # shu kundan eski xabarlar RAM'dan Drive'ga ko'chiriladi (0 = hammasi RAM'da)
 COLD_HOURS = 6             # ko'chirish har necha soatda
 COLD_MIN = 20              # chatda kamida shuncha eski xabar bo'lsa ko'chadi
 FIRST_RUN_DELAY = 300      # ishga tushgandan keyin (baza yuklanib, hamma narsa joyiga tushgach)
