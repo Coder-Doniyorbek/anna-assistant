@@ -85,12 +85,32 @@ async def _archive_sync(user) -> None:
         log.exception("O'chirilgan akkauntlar arxivlanmadi")
 
 
+# Hosting sahifasida ko'rinadigan holat (maxfiy ma'lumotsiz): qaysi bosqichda turibdi va oxirgi xato
+STATUS = {"stage": "ishga tushyapti", "error": ""}
+
+
+class _StageTracker(logging.Handler):
+    """main logidagi «1/6 … 6/6» bosqich qatorlarini STATUS ga yozadi."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        msg = record.getMessage()
+        if len(msg) > 3 and msg[0].isdigit() and msg[1:3] == "/6":
+            STATUS["stage"] = msg.split(" (xotira", 1)[0]
+
+
+log.addHandler(_StageTracker())
+
+
 async def _health_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """Hosting health-check uchun: har qanday so'rovga «200 OK»."""
+    """Hosting health-check uchun: har qanday so'rovga «200 OK» + joriy bosqich va oxirgi xato."""
     try:
         await asyncio.wait_for(reader.read(1024), timeout=5)
-        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n"
-                     b"Connection: close\r\n\r\nOK")
+        body = f"OK\nBosqich: {STATUS['stage']}\n"
+        if STATUS["error"]:
+            body += f"Oxirgi xato: {STATUS['error']}\n"
+        data = body.encode("utf-8")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                     b"Content-Length: " + str(len(data)).encode() + b"\r\nConnection: close\r\n\r\n" + data)
         await writer.drain()
     except Exception:
         pass
@@ -108,10 +128,32 @@ async def start_health_server():
     return server
 
 
+async def serve() -> None:
+    """Server rejimi (PORT bor): xato bo'lsa jarayon o'lmaydi — sahifada sababi ko'rinadi va 60 s dan keyin
+    qayta urinadi. PORT bo'lmasa (kompyuter, run.bat) — avvalgidek: xato bo'lsa chiqadi."""
+    server = await start_health_server()
+    if server is None:
+        await main()
+        return
+    while True:
+        try:
+            await main()
+            STATUS["error"] = "dastur to'xtadi (Telegram uzildi?) — qayta ishga tushyapti"
+        except asyncio.CancelledError:
+            raise
+        except SystemExit as e:   # config.require: «.env faylida to'ldirilmagan: ...» — maxfiy qiymat yo'q
+            STATUS["error"] = str(e.code)
+            log.error("Ishga tushmadi: %s", e.code)
+        except Exception as e:    # xabar matnida maxfiy narsa bo'lishi mumkin — sahifaga faqat turi
+            STATUS["error"] = f"{type(e).__name__} ({STATUS['stage']} bosqichida) — to'liq matni logda"
+            log.exception("Ishga tushishda kutilmagan xato")
+        STATUS["stage"] = "60 soniyadan keyin qayta urinadi"
+        await asyncio.sleep(60)
+
+
 async def main() -> None:
     # Ishga tushish bosqichlari logga yoziladi: dastur biror joyda kutib qolsa (Google Drive, boshqa nusxa,
     # Telegram), oxirgi qator qayerda to'xtaganini ko'rsatadi
-    health_server = await start_health_server()  # noqa: F841 — dastur ishlaguncha ochiq turadi
     if health.limit_malloc_arenas():
         log.info("Xotira: glibc arenalari 2 taga cheklandi (MALLOC_ARENA_MAX=2 kabi)")
     log.info("1/6 Sozlamalar tekshirilyapti (xotira %s)", health.memory_note())
@@ -296,7 +338,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
 if __name__ == "__main__":
     setup_logging()
     try:
-        asyncio.run(main())
+        asyncio.run(serve())
     except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("To'xtatildi")
     except SystemExit:
