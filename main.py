@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import signal
 import sys
 
@@ -84,9 +85,33 @@ async def _archive_sync(user) -> None:
         log.exception("O'chirilgan akkauntlar arxivlanmadi")
 
 
+async def _health_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Hosting health-check uchun: har qanday so'rovga «200 OK»."""
+    try:
+        await asyncio.wait_for(reader.read(1024), timeout=5)
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n"
+                     b"Connection: close\r\n\r\nOK")
+        await writer.drain()
+    except Exception:
+        pass
+    finally:
+        writer.close()
+
+
+async def start_health_server():
+    """PORT o'zgaruvchisi bo'lsa (Docker/PaaS) — 0.0.0.0:$PORT da tinglaydi, aks holda hech narsa qilmaydi."""
+    port = os.environ.get("PORT", "").strip()
+    if not port.isdigit():
+        return None
+    server = await asyncio.start_server(_health_http, "0.0.0.0", int(port))
+    log.info("Health-check: 0.0.0.0:%s da tinglayapti", port)
+    return server
+
+
 async def main() -> None:
     # Ishga tushish bosqichlari logga yoziladi: dastur biror joyda kutib qolsa (Google Drive, boshqa nusxa,
     # Telegram), oxirgi qator qayerda to'xtaganini ko'rsatadi
+    health_server = await start_health_server()  # noqa: F841 — dastur ishlaguncha ochiq turadi
     if health.limit_malloc_arenas():
         log.info("Xotira: glibc arenalari 2 taga cheklandi (MALLOC_ARENA_MAX=2 kabi)")
     log.info("1/6 Sozlamalar tekshirilyapti (xotira %s)", health.memory_note())

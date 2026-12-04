@@ -17,6 +17,10 @@ RUN pip install -r requirements.txt
 
 COPY . .
 
+# Hosting health-check uchun: main.py 0.0.0.0:$PORT da «OK» qaytaradi (platforma PORT bersa — o'shasi)
+ENV PORT=8080
+EXPOSE 8080
+
 # Barcha sozlamalar (API_ID, API_HASH, SESSION_STRING, BOT_TOKEN, GOOGLE_* ...)
 # servis panelidagi Environment o'zgaruvchilari orqali beriladi — .env image'ga kirmaydi
 CMD ["python", "main.py"]
