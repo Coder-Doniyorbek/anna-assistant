@@ -267,3 +267,24 @@ def test_memory_limit_unknown_keeps_default_warn(monkeypatch):
     _fake_files(monkeypatch, {})
     assert health.memory_limit_mb() is None
     assert health.memory_warn_mb() == health.MEMORY_WARN_MB
+
+
+def test_memory_profile_big_on_2gb_server(monkeypatch):
+    """2 GB serverda «katta xotira» profili: cheklovlar kengayadi, YouTube serverning o'zida."""
+    import importlib
+    import config
+    _fake_files(monkeypatch, {"/sys/fs/cgroup/memory.max": str(2048 * 1048576)})
+    for name in ("MEMORY_PROFILE", "MAX_MEDIA_MB", "IG_HTML_MEDIA_MB", "HOT_DAYS", "YT_REMOTE"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        importlib.reload(config)
+        assert config.BIG_MEMORY and config.SERVER_RAM_MB == 2048.0
+        assert config.MAX_MEDIA_MB == 200 and config.IG_HTML_MEDIA_MB == 150 and config.HOT_DAYS == 180
+        assert config.YT_REMOTE is False
+        monkeypatch.setenv("IG_HTML_MEDIA_MB", "20")          # qo'lda berilgani ustun
+        monkeypatch.setenv("MEMORY_PROFILE", "small")
+        importlib.reload(config)
+        assert not config.BIG_MEMORY and config.IG_HTML_MEDIA_MB == 20 and config.MAX_MEDIA_MB == 50
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)

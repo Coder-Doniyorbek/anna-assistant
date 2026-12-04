@@ -104,35 +104,9 @@ def collections_note(n: int = 5) -> str:
     return "\n".join(f"  • {name}: {count:,} ta (~{mb:.1f} MB)".replace(",", " ") for name, count, mb in rows)
 
 
-def _read_mb(path: str) -> float | None:
-    """cgroup faylidan baytlarni MB qilib o'qiydi. «max» yoki juda katta son (cheklov yo'q) — None."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            raw = f.read().strip()
-    except OSError:
-        return None
-    if not raw.isdigit():
-        return None             # cgroup v2: «max» — cheklov yo'q
-    mb = int(raw) / 1048576
-    return mb if 0 < mb < 1 << 30 else None   # cgroup v1: cheklovsizda ~8 EB qaytaradi
-
-
 def memory_limit_mb() -> float | None:
-    """Serverning (konteynerning) xotira chegarasi, MB. Docker/cgroup cheklovi bo'lmasa — mashinaning
-    umumiy RAM'i (/proc/meminfo). Aniqlanmasa (Windows) — None."""
-    for path in ("/sys/fs/cgroup/memory.max",                       # cgroup v2
-                 "/sys/fs/cgroup/memory/memory.limit_in_bytes"):    # cgroup v1
-        mb = _read_mb(path)
-        if mb:
-            return mb
-    try:
-        with open("/proc/meminfo", encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("MemTotal:"):
-                    return int(line.split()[1]) / 1024
-    except (OSError, ValueError, IndexError):
-        pass
-    return None
+    """Serverning (konteynerning) xotira chegarasi, MB (aniqlanmasa — None). Batafsil: config.server_ram_mb"""
+    return config.server_ram_mb()
 
 
 def memory_warn_mb() -> float:

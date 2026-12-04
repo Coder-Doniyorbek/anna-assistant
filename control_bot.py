@@ -3221,6 +3221,12 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
                       f"Ogohlantirish chegarasi: {health.memory_warn_mb():.0f} MB (limitning 80%)"]
         else:
             lines.append("Server limiti aniqlanmadi")
+        lines += ["",
+                  f"Profil: <b>{'🚀 katta xotira' if config.BIG_MEMORY else '🪶 tejamkor'}</b>",
+                  f"  media: {config.MAX_MEDIA_MB} MB gacha, Instagram HTML: {config.IG_HTML_MEDIA_MB} MB, "
+                  f"HTML eksport: {config.ARCHIVE_EXPORT_LIMIT} xabar",
+                  f"  RAM'da: oxirgi {config.HOT_DAYS or '∞'} kun, YouTube: "
+                  f"{'GitHub Actions' if yt_remote.enabled() else 'serverda'}"]
         if note := health.collections_note():
             lines += ["", "Bazadagi eng katta kolleksiyalar:", note]
         await event.respond("\n".join(lines), parse_mode="html")
