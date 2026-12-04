@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+*.session
+*.session.*
+*.session-journal
+venv/
+.venv/
+__pycache__/
+.pytest_cache/
+.media_cache/
+.cold_cache/
+.gdrive_token*
+bio_backup*.json*
+cookies*.txt
+.git/
