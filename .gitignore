@@ -1,0 +1,34 @@
+# Maxfiy sozlamalar
+.env
+.env.*
+!.env.example
+
+# Telegram session fayllari (akkauntga to'liq kirish beradi!)
+*.session
+*.session-journal
+
+# Asl bio zaxirasi (shaxsiy ma'lumot)
+bio_backup*.json
+bio_backup*.json.tmp
+
+# Eski SQLite baza
+anna.db
+
+__pycache__/
+.venv/
+venv/
+
+# Testlar
+.pytest_cache/
+
+# YouTube cookie fayli (Google akkauntingizga kirish beradi!)
+cookies*.txt
+
+# Google Drive tokeni (botdan /drive bilan olingan) va Drive'dagi media keshi
+.gdrive_token
+.gdrive_token.tmp
+.media_cache/
+.cold_cache/
+
+# Eski/zaxira session fayllari
+*.session.*

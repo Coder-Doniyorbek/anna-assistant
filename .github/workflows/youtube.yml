@@ -1,0 +1,56 @@
+# ☁️ YouTube'dan yuklash — bot (Render) buyruq beradi, og'ir ish shu yerda bajariladi (yt_worker.py).
+# Render bepul serverida (512 MB) YouTube'ning JS tekshiruvi (Deno ~250 MB) sig'maydi.
+# Maxfiy kalitlar: Settings → Secrets and variables → Actions (yt_github_setup.py o'zi qo'yadi).
+name: YouTube yuklash
+
+on:
+  workflow_dispatch:
+    inputs:
+      vid:
+        description: "YouTube video id (11 belgi)"
+        required: true
+      key:
+        description: "Sifat: 720, 1080, mp3-320, mp3-128, m4a ..."
+        required: true
+      chat:
+        description: "Telegram chat id (kimga yuboriladi)"
+        required: true
+      msg:
+        description: "Ko'rsatkich xabarining id si (jonli yangilanadi)"
+        required: false
+        default: ""
+
+run-name: "YouTube ${{ inputs.vid }} · ${{ inputs.key }}"
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Kutubxonalar
+        # ffmpeg GitHub serverida tayyor turadi; imageio-ffmpeg — zaxira
+        run: pip install --disable-pip-version-check -q "yt-dlp[default]" deno imageio-ffmpeg httpx python-dotenv
+
+      - name: Yuklab yuborish
+        # Kirishlar faqat muhit o'zgaruvchisi orqali (skriptga to'g'ridan-to'g'ri qo'yilmaydi) — xavfsiz
+        env:
+          VID: ${{ inputs.vid }}
+          KEY: ${{ inputs.key }}
+          CHAT: ${{ inputs.chat }}
+          MSG: ${{ inputs.msg }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          YT_COOKIES_B64: ${{ secrets.YT_COOKIES_B64 }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          GOOGLE_OAUTH_REFRESH_TOKEN: ${{ secrets.GOOGLE_OAUTH_REFRESH_TOKEN }}
+          GOOGLE_DRIVE_ROOT_FOLDER_ID: ${{ secrets.GOOGLE_DRIVE_ROOT_FOLDER_ID }}
+        run: python yt_worker.py

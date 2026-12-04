@@ -1,0 +1,22 @@
+telethon>=1.46  # 1.45 Telegram yangi Channel turini (layer 233) tanimaydi -> TypeNotFoundError
+openai>=1.40
+python-dotenv>=1.0
+pymongo>=4.13   # bson (ObjectId, json_util) va bir martalik ko'chirish (migrate_mongo_to_drive.py)
+mongomock>=4.3  # xotiradagi baza uchun MongoDB filtr/aggregate semantikasi (memdb.py)
+tzdata>=2024.1
+icalendar>=6.0
+recurring-ical-events>=3.0
+av>=12.0
+httpx>=0.27
+
+# Instagram Direct (instagram.py, botda /ig). Python 3.11+ kerak.
+# O'rnatilmasa — /ig paneli shuni aytadi, bot qolgan hamma narsani normal bajaradi.
+instagrapi>=3.2.19
+
+# ▶️ YouTube'dan yuklash (youtube.py). [default] — YouTube'ning JS tekshiruvi uchun yt-dlp-ejs ham o'rnatiladi.
+# YouTube tez-tez o'zgaradi — yt-dlp'ni vaqti-vaqti bilan yangilang: pip install -U "yt-dlp[default]"
+yt-dlp[default]>=2025.11.12
+# ffmpeg (video+ovozni birlashtirish, MP3) va Deno (YouTube JS tekshiruvi) — serverda (Render) tizimda bo'lmaydi,
+# shuning uchun pip orqali tayyor holda keladi. Kompyuterda tizimdagi ffmpeg/Node bo'lsa — o'shalar ishlatiladi.
+imageio-ffmpeg>=0.5
+deno>=2.5

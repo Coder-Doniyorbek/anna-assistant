@@ -1,0 +1,9 @@
+# Kotiba suhbatdoshlarga aytishi MUMKIN bo'lgan ochiq ma'lumotlar.
+# "#" bilan boshlangan qatorlar e'tiborga olinmaydi. Bu yerga telefon, manzil kabi maxfiy narsalarni yozmang.
+Ism: Normurodov Doniyorbek
+# Quyidagilarni o'zingiz to'ldiring (# ni olib tashlang):
+Tug'ilgan sana: 2010-yil 12-fevral
+Tug'ilgan joyi: Jizzax viloyati Zomin tumani
+Kasbi: Full Stack Developer
+Shaxsiy sayti:https://doniyorbek-coder.uz.
+Telefon raqam:+998938005710
