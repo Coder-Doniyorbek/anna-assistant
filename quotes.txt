@@ -1,18 +1,398 @@
 # Bio'dagi iqtiboslar — har kuni bittasi almashib turadi (Asia/Tashkent bo'yicha).
+# 365 ta: yil davomida har kuni boshqa iqtibos, bir yildan keyin ro'yxat boshidan takrorlanadi.
 # Har qatorda bitta iqtibos. "#" bilan boshlangan qatorlar e'tiborga olinmaydi.
-# Oddiy akkauntda bio 70 belgi: iqtibos ~22 belgidan oshmasa yaxshi.
+# Oddiy akkauntda bio 70 belgi: "Yosh dasturchi" bilan iqtibosga ~28 belgi qoladi — 26 dan oshirmang.
 # Joy yetmasa, sig'adigan iqtibos tanlanadi; hech biri sig'masa, iqtibossiz chiqadi.
-Ilm — saodat kaliti
-Harakatda — barakat
-Sabr tagi — oltin
-Mehnat — baxt kaliti
-Bilim — kuch
-O'qi, o'rgan, yarat
-Orzu qil, harakat qil
-Vaqt — oltindan qimmat
-Bugun — eng yaxshi kun
-Ilm izla, kamol top
-Taslim bo'lma!
-Sifat — bu odat
-Kod — mening san'atim
+
+# --- Ilm va o'rganish ---
+Ilm — eng katta boylik
+Bilim — tuganmas xazina
+Har kun — yangi saboq
+O'rganish — umrbod yo'l
+Kitob — eng yaxshi do'st
+Savol bergan o'rganadi
+Ilmli odam xor bo'lmas
+Ko'p o'qi, kam gapir
+Aql — eng kuchli qurol
+Ilmning oxiri yo'q
+Har sahifa — yangi olam
+Bugun o'qi, ertaga yarat
+Bilim — qanot, aql — yo'l
+Kitobsiz kun — bekor kun
+Ustozni hurmat qil
+Shogird ustozdan o'tsin
+So'rash — ayb emas
+O'rgan va o'rgat
+Bilim — yuk emas
+Fikrla, keyin gapir
+Har xato — bir saboq
+Xatodan qo'rqma, o'rgan
+Qiziquvchanlik — kalit
+Ilm bilan yo'l topiladi
+Bilim — eng yaxshi meros
+Ilm — umrning bezagi
+O'qish — o'zingga sarmoya
+Bilim sotib olinmaydi
+Har kuni bir qadam oldinga
+Aql — yo'l chirog'i
+Bilmagan so'rab o'rganar
+Ilm — dilning nuri
+O'qigan ko'p biladi
+Bilim — yengilmas kuch
+Kitob — aql oziqasi
+Ilm olish — yoshlikda
+Har savolning javobi bor
+Bilim — eng yaxshi hamroh
+O'rganishdan to'xtama
+Bugungi bilim — erta kuch
+Ilm — qalbning chirog'i
+Ko'rgan ko'z, o'qigan aql
+Bilimga chanqoq bo'l
+Har kuni yangi bir narsa
+Kichik bilim ham bilim
+Ilm — kelajak poydevori
+O'rganish hech kech emas
+Fikr — amalning onasi
+Bilim — o'chmas chiroq
+Ilm — yo'lning yoritgichi
+
+# --- Dasturlash ---
+Kod yoz, dunyoni o'zgartir
+Har bug — yangi tajriba
 Avval o'yla, keyin kodla
+Toza kod — toza fikr
+Commit qil, oldinga yur
+Debug — sabr maktabi
+Bugun yozgan kod — tarix
+Kod — zamonaviy she'r
+Kichik commit, katta g'oya
+Xato — kodning ustozi
+Har funksiya — bir g'oya
+Kod o'qi, kod yoz
+Dasturchi hech to'xtamas
+Mantiq — dasturchi quroli
+Kod — orzuning tili
+Test yoz, xotirjam uxla
+Refaktor — kodning dami
+Oddiy kod — kuchli kod
+Bug topildi — ilm topildi
+Har loyiha — yangi daraja
+Kod sinmasin, ruh sinmasin
+Algoritm — fikr tartibi
+Bir qator kod, bir qadam
+Ishlayapti — tegma!
+Har tsikl — yangi imkon
+Dastur — fikrning shakli
+Kodni sevib yoz
+Ctrl+S — eng yaxshi odat
+Kod yozish — san'at
+Muammo — yechim kutmoqda
+Bug yo'q — demak test yo'q
+Kodning izohi — hurmat
+Avval ishlat, keyin bezat
+O'zgaruvchiga nom ber
+Kod — fikrning ko'zgusi
+Yangi til — yangi dunyo
+Deploy — kichik bayram
+Har versiya — yaxshiroq
+Kod — mening tilim
+Ochiq kod — ochiq qalb
+
+# --- Mehnat va harakat ---
+Mehnat qilgan — yutadi
+Ter to'kmasdan non yo'q
+Ish — insonning ko'rki
+Bugungi ish — ertangi non
+Harakat qil, natija keladi
+Mehnat — eng yaxshi duo
+Ishni oxiriga yetkaz
+Qo'l ishlasa, og'iz ishlar
+Har mehnatning mevasi bor
+Ertaga emas — hozir
+Kichik qadam — katta yo'l
+Boshlash — yarim g'alaba
+Mehnat izsiz ketmas
+Har kun — yangi imkoniyat
+Harakat — hayot belgisi
+Mehnat — orzuga ko'prik
+Tinmay harakat qil
+To'xtama, sekin bo'lsa ham
+Ishla, o'rgan, o'sib bor
+Natija — mehnat ko'zgusi
+Kechiktirma, boshla
+Har tong — yangi start
+Ish — sabrning mevasi
+Ishsiz kun — umrdan ketgan
+Mehnat qilgan to'q bo'lar
+Oz-oz o'rganib dono bo'lur
+Tomchi-tomchi ko'l bo'lur
+Yaxshi ish — o'zi gapiradi
+Mehnat — baxtning yo'li
+Rejali ish — yarim ish
+Bugun ter, ertaga zafar
+Ishonch bilan harakat qil
+Har mehnat qadrli
+Bekor o'tgan kun qaytmas
+
+# --- Orzu va maqsad ---
+Orzu qil, rejala, bajar
+Maqsad — yo'lning yulduzi
+Katta orzu — katta yo'l
+Maqsadsiz kema suzmas
+Yulduzlarga intil
+Orzuing seni yetaklasin
+Maqsad aniq — yo'l yaqin
+Har orzu bir qadamdan
+Kelajakni o'zim quraman
+Orzuga yetish — jasorat
+Maqsad sari tinmay
+Ko'zlagan manzil — yaqin
+Orzusiz hayot — rangsiz
+Bugun orzu, ertaga haqiqat
+Maqsad — kuch manbai
+Yo'lingdan qaytma
+Ufqqa qara, oldinga yur
+Har maqsad — yangi cho'qqi
+Orzular chegarasiz
+Maqsad qo'y, harakat qil
+Yuqoriga intil
+Orzu — qalbning qanoti
+Imkonsiz — faqat so'z
+Cho'qqi sabrlilarniki
+Har manzil — yangi start
+Kelajak bugun boshlanadi
+Orzuing uchun kurash
+
+# --- Sabr va qat'iyat ---
+Sabr — kuchlilar ishi
+Sabr qilgan murodga yetar
+Qiyinchilik — o'sish vaqti
+Yiqilsang, tur va yur
+Taslim bo'lish — yo'q
+Sabr — eng yaxshi do'st
+Bardosh — g'alaba kaliti
+Har sinov — yangi kuch
+Chidam — yutuq poydevori
+Bugun qiyin — ertaga oson
+Qat'iyat tog'ni yengar
+Sinmaydigan ruh bo'l
+Har to'siq — yangi imkon
+Sabr bilan g'o'radan halvo
+Kuchli bo'l, davom et
+Bo'ron ham o'tib ketar
+Mustahkam tur
+Sabr — oltin kalit
+Hech qachon kech emas
+Davom etgan yutadi
+Tushkunlikka tushma
+Har kun — yangi urinish
+Kurash — hayot mazmuni
+
+# --- Vaqt ---
+Vaqt — eng qimmat boylik
+Fursat qo'ldan ketmasin
+Bugunni qadrla
+Vaqting — hayoting
+O'tgan vaqt qaytmas
+Har daqiqa qadrli
+Erta turgan yutar
+Tong — kunning kaliti
+Vaqtni behuda o'tkazma
+Bugun — sovg'a
+Ertaga deb qoldirma
+Soat yuradi, sen ham yur
+Vaqt — eng adolatli hakam
+Har lahzani qadrla
+Bugungi kun takrorlanmas
+Kech bo'lsa ham — bajar
+Vaqt — pul emas, hayot
+Fursatni ushla
+Tongni yutgan kunni yutar
+
+# --- Ezgulik va axloq ---
+Yaxshilik qil, daryoga ot
+Yaxshi so'z — jon ozig'i
+Kamtarlik — ko'rk
+Mehr — eng kuchli til
+Odob — eng yaxshi kiyim
+Ota-ona rozi — Xudo rozi
+Do'st — kulfatda bilinar
+Yaxshi qo'shni — boylik
+Shukr qil, ko'payadi
+Kechirimli bo'l
+Til — dilning kaliti
+Yaxshilik izsiz ketmas
+Kibr — yiqilish boshi
+Salom — muhabbat kaliti
+Qalbing toza bo'lsin
+Va'daga vafo qil
+Ezgulik qil, kutma
+Odamiylik — eng oliy unvon
+Yaxshi so'z — ochiq eshik
+Sadoqat — oltindan qimmat
+Kulgu — qalb dorisi
+Mehrli bo'l, mehr ko'rasan
+Haqiqat — eng kuchli qurol
+Yolg'onning umri qisqa
+So'zing — sening yuzing
+Yaxshi odam — xazina
+Qadrlay bil, qadr topasan
+Tabassum — bepul sovg'a
+Ko'ngil olish — ulug' ish
+Xayr — qaytib keladi
+Hurmat — hurmatga javob
+Saxiylik — boylik kaliti
+Insof — imon yarmi
+
+# --- O'zingga ishon ---
+O'zingga ishon
+Sen bunga loyiqsan
+Ichingdagi kuchni uyg'ot
+Men qila olaman
+Sen o'ylagandan kuchlisan
+Har kuni yaxshiroq bo'l
+O'zing bo'l — eng yaxshisi
+Ishonch — yarim g'alaba
+Qo'rquvni yeng
+Kechagi o'zingdan o'z
+Hech kim sendek emas
+Imkoniyatingni kashf et
+Ichki ovozingni tingla
+Kuch — ichingda
+Sen ham yulduzsan
+Qadamingdan qo'rqma
+Ishonch — kuchning manbai
+Bugun — o'zgarish kuni
+Sen yetasan
+Ruhing tetik bo'lsin
+O'z yo'lingni chiz
+Ichingdagi olovni o'chirma
+Boshingni baland tut
+Sen — imkoniyatlar olami
+Kuchingni his qil
+Men o'syapman
+
+# --- Hayot ---
+Hayot — chiroyli safar
+Har kun — yangi sahifa
+Baxt — kichik narsalarda
+Yashash — o'rganish demak
+Hayot — tanlovlar zanjiri
+Bugunning qadriga yet
+Hayot — sovg'a
+Har tong — yangi umid
+Oddiylikda go'zallik bor
+Shukronalik — baxt kaliti
+Sog'lik — eng katta boylik
+Tinchlik — eng oliy ne'mat
+Oila — eng aziz qo'rg'on
+Do'stlar — hayot ziynati
+Hayot — davom etadi
+Umid — hayot nafasi
+Kulib yasha
+Har lahza — tarix
+Quyosh har kuni chiqadi
+Hayot — o'zgarish
+Ichki tinchlik — boylik
+Bahor qalbda boshlanar
+Bugun go'zal kun
+Har kun — mo''jiza
+
+# --- Vatan va yoshlik ---
+Vatan — ona kabi aziz
+Yoshlik — oltin davr
+Yoshlik qaytmas, qadrla
+Vatanga xizmat — sharaf
+Yosh bo'l, ammo dono bo'l
+Ona yurt — muqaddas
+Yoshlik — kuch va g'ayrat
+Kelajak — yoshlar qo'lida
+Ona tilim — faxrim
+O'zbekiston — mening uyim
+Yoshlikda o'rgan
+Vatan tuproqdan boshlanar
+Yoshlar — xalq kelajagi
+Ajdodlarga munosib bo'l
+Yurtim uchun o'qiyman
+
+# --- Ijod va g'oya ---
+Ijod — qalb ovozi
+Yaratish — eng katta baxt
+Yangi g'oya — yangi yo'l
+Tasavvur — chegarasiz
+Ijodkor — erkin
+Har kun nimadir yarat
+Fikr — kelajak urug'i
+Oddiy g'oya — buyuk ish
+Yarat, ulash, o'rgat
+Ilhom — mehnatda keladi
+Boshqacha o'yla
+Ijod — sevgi bilan
+G'oyani amalga oshir
+Har chizgi — bir hikoya
+Yangilik — jasoratdan
+Ijod to'xtamaydi
+O'z uslubingni top
+
+# --- Muvaffaqiyat ---
+Muvaffaqiyat — odat
+Yutuq — mehnat mevasi
+G'alaba sabrlilarniki
+Kichik yutuqlarni nishonla
+Muvaffaqiyat yo'lda
+G'olib hech taslim bo'lmas
+Yutuqning siri — izchillik
+Cho'qqi — mehnat bilan
+Yutqazish — tajriba
+Eng zo'ri hali oldinda
+Natija o'zi gapiradi
+Izchillik — kuch
+Yutuqni mehnat yaratadi
+G'alaba — intizomdan
+Intizom — erkinlik kaliti
+Odatlar taqdirni yaratar
+Maqsadga erishish — san'at
+
+# --- Qisqa hikmatlar ---
+Shoshilma, lekin to'xtama
+Sukut — oltin
+Kam gapir, ko'p qil
+Ko'p bilgan oz gapirar
+O'lchab gapir
+Yetti o'lchab, bir kes
+Daraxt mevasidan tanilar
+Ko'z qo'rqoq, qo'l botir
+Birlashgan o'zar
+Aqlli — o'rganar
+Do'st achitib gapirar
+Bilagi zo'r birni yiqar
+Ish ishtaha ochar
+Erta ekkan erta o'rar
+Ekkaningni o'rasan
+Yer haydasang, non bo'lar
+Gul bilan bahor kelar
+Ko'p yashagan ko'p bilar
+Til qilichdan o'tkir
+Yaxshidan bog' qolar
+Bir yigitga yetmish hunar
+Hunar — hunardan unar
+Hunarli kishi xor bo'lmas
+Uyquda yotgan ilm olmas
+
+# --- Kun ruhi ---
+Bugun ham zo'r bo'ladi
+Yangi kun — yangi kuch
+Tabassum bilan boshla
+Kayfiyat — tanlov
+Ijobiy o'yla
+Bugun — yutuq kuni
+Energiya to'la kun
+Bugun nimadir o'rgan
+Kun yaxshi o'tsin
+Bugun yangi rekord
+Har kuni o'sish
+Oldinga, faqat oldinga
+Yorug' fikr — yorug' kun
+Shu kun — eng yaxshisi
+Hayotdan zavq ol
+Bugun — omadli kun

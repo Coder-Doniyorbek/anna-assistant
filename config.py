@@ -238,7 +238,7 @@ MONGODB_DB = _str("MONGODB_DB", "anna_assistant")
 # --- Avtomatik bio ---
 BIO_ENABLED = _bool("BIO_ENABLED", True)
 DRY_RUN = _bool("DRY_RUN", True)  # xavfsiz standart: Telegram'da hech narsa o'zgarmaydi
-BIO_PREFIX = _str("BIO_PREFIX", "Full Stack Developer")
+BIO_PREFIX = _str("BIO_PREFIX", "Yosh dasturchi")
 BIO_TEMPLATE = _str("BIO_TEMPLATE", "{prefix} | 🕒 {time} | {icon} {temp}°C")
 NAME_CLOCK_ENABLED = _bool("NAME_CLOCK_ENABLED", True)  # familiya yonida joriy vaqt
 NAME_TEMPLATE = _str("NAME_TEMPLATE", "{last_name} 🕒 {time}")

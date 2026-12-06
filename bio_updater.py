@@ -1,6 +1,6 @@
 """Telegram bio'sini avtomatik yangilash.
 
-Natija:  Full Stack Developer | 🕒 14:35 | 🌧️ 18°C
+Natija:  Yosh dasturchi | 🕒 14:35 | 🌧️ 18°C
 
 Alohida ishga tushirish:
     python bio_updater.py            # doimiy ishlaydi (Ctrl+C bilan to'xtaydi)
