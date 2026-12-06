@@ -173,8 +173,7 @@ async def parse(text: str) -> dict:
                   {"role": "user", "content": f"Bugun: {today:%Y-%m-%d}, {WEEKDAYS[today.weekday()]}.\n"
                                               f"Matn: {text[:2000]}"}],
         response_format={"type": "json_object"},
-        temperature=0,
-        max_tokens=600,
+        **ai.limits(600, 0),
     )
     data = json.loads(resp.choices[0].message.content or "{}")
     items = clean_items(data.get("items"))

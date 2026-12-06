@@ -11,6 +11,21 @@ from config import (ASSISTANT_NAME, OPENAI_API_KEY, OPENAI_MODEL, OPENAI_TRANSCR
                     OWNER_CALL_NAME, OWNER_NAME, OWNER_PROFILE_FILE)
 
 log = logging.getLogger("ai")
+
+_REASONING = re.compile(r"^(gpt-5|o\d)", re.I)
+
+
+def limits(max_tokens: int, temperature: float | None = None) -> dict:
+    """Modelga mos parametrlar. Yangi (reasoning) modellar — gpt-5.x, o1/o3/o4 — `max_tokens` va
+    `temperature` ni qabul qilmaydi: `max_completion_tokens` kerak va u fikrlash tokenlarini ham
+    o'z ichiga oladi, shuning uchun limit kattaroq beriladi."""
+    if _REASONING.match(OPENAI_MODEL or ""):
+        return {"max_completion_tokens": max(max_tokens * 4, 2000)}
+    out = {"max_completion_tokens": max_tokens}
+    if temperature is not None:
+        out["temperature"] = temperature
+    return out
+
 _client: AsyncOpenAI | None = None
 
 
@@ -177,8 +192,7 @@ async def generate(history: list[dict], context: str = "") -> dict:
         model=OPENAI_MODEL,
         messages=[{"role": "system", "content": system}, *history],
         response_format={"type": "json_object"},
-        temperature=0.5,
-        max_tokens=400,
+        **limits(400, 0.5),
     )
     data = json.loads(resp.choices[0].message.content or "{}")
     reply = str(data.get("reply", "")).strip()
@@ -271,7 +285,7 @@ async def describe_image(data: bytes, mime: str = "image/jpeg") -> str:
                 {"type": "image_url", "image_url": {"url": url, "detail": "low"}},
             ],
         }],
-        max_tokens=300,
+        **limits(300),
     )
     text = (resp.choices[0].message.content or "").strip()
     # Model rasmni tasvirlashdan bosh tortsa, bu "tavsif" emas — oddiy "[media: rasm]" sifatida qoladi
@@ -315,8 +329,7 @@ async def summarize_chat(lines: str, them: str, today: str) -> dict:
         model=OPENAI_MODEL,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": lines}],
         response_format={"type": "json_object"},
-        temperature=0.2,
-        max_tokens=700,
+        **limits(700, 0.2),
     )
     try:
         data = json.loads(resp.choices[0].message.content or "{}")

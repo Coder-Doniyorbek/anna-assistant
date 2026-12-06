@@ -105,7 +105,7 @@ async def ai_guess(docs: list[dict]) -> tuple[dict, int]:
     resp = await ai._get_client().chat.completions.create(
         model=config.OPENAI_MODEL,
         messages=[{"role": "system", "content": NAME_PROMPT}, {"role": "user", "content": text}],
-        response_format={"type": "json_object"}, temperature=0, max_tokens=150,
+        response_format={"type": "json_object"}, **ai.limits(150, 0),
     )
     data = json.loads(resp.choices[0].message.content or "{}")
     name = " ".join(str(data.get("name") or "").split())[:40]

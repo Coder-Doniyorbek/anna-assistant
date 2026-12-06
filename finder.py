@@ -299,7 +299,7 @@ async def ai_parse(text: str) -> tuple[Query, int]:
     resp = await ai._get_client().chat.completions.create(
         model=config.OPENAI_MODEL,
         messages=[{"role": "system", "content": PARSE_PROMPT}, {"role": "user", "content": text[:1000]}],
-        response_format={"type": "json_object"}, temperature=0, max_tokens=300,
+        response_format={"type": "json_object"}, **ai.limits(300, 0),
     )
     data = json.loads(resp.choices[0].message.content or "{}")
     local = parse_query(text)
@@ -624,7 +624,7 @@ async def ai_pick(question: str, items: list[Found]) -> tuple[str, list[Found], 
         model=config.OPENAI_MODEL,
         messages=[{"role": "system", "content": PICK_PROMPT},
                   {"role": "user", "content": f"Savol: {question[:500]}\n\nXabarlar:\n{listing}"}],
-        response_format={"type": "json_object"}, temperature=0, max_tokens=400,
+        response_format={"type": "json_object"}, **ai.limits(400, 0),
     )
     data = json.loads(resp.choices[0].message.content or "{}")
     picked: list[Found] = []
