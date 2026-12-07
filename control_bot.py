@@ -35,6 +35,7 @@ import storage
 import tg_login
 import voicelab
 import weekly
+import tiktok
 import youtube
 import yt_look
 import yt_remote
@@ -91,6 +92,9 @@ HELP = (
     "<b>▶️ YouTube</b>\n"
     "YouTube havolasini (video, shorts, music) botga tashlang — sifatni tanlaysiz: 🎬 144p ... 4K yoki "
     "🎵 MP3 / 🎧 M4A audio. Har tugmada taxminiy hajmi yoziladi. Buyruq bilan: /yt &lt;havola&gt;\n\n"
+    "<b>🎵 TikTok</b>\n"
+    "TikTok havolasini botga tashlang — video suv belgisiz (watermark'siz) yuklab beriladi. "
+    "Buyruq bilan: /tt &lt;havola&gt;\n\n"
     "<b>☁️ Google Drive</b>\n"
     "/drive — holati; Google ruxsati eskirsa «🔑 Qayta ulash» (terminal kerak emas)\n\n"
     "<b>📢 Kanallar arxivi</b>\n"
@@ -954,6 +958,47 @@ async def _download_ig_links(event, links: list) -> None:
         await bar.finish(result, event, send_long)
 
 
+# ---------- 🎵 TikTok ----------
+async def _download_tt_links(event, urls: list[str]) -> None:
+    """TikTok videolarini yuklab egasiga yuboradi (har biri o'z jonli ko'rsatkichida)."""
+    if not youtube.available():
+        await event.respond("❌ TikTok'dan yuklash uchun yt-dlp kerak:\n"
+                            "<code>pip install -U \"yt-dlp[default]\"</code>", parse_mode="html")
+        return
+    for url in urls:
+        if tiktok.busy(url):
+            await event.respond("⏳ Bu video allaqachon yuklanmoqda")
+            continue
+        bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "🎵 TikTok'dan olinmoqda...",
+                                           action="video")
+        async with bar:
+            try:
+                res = await tiktok.download(url, bar)
+            except Exception as e:
+                await bar.finish(f"❌ TikTok: {html.escape(str(e), quote=False)}", event, send_long)
+                continue
+            try:
+                attrs = [types.DocumentAttributeFilename(res.filename()),
+                         types.DocumentAttributeVideo(duration=res.duration, w=res.width or 720,
+                                                      h=res.height or 1280, supports_streaming=True)]
+                bar.restart()
+                bar.set("📤 Telegram'ga yuborilmoqda", 0.0)
+
+                def uploaded(sent: int, total: int) -> None:
+                    bar.set("📤 Telegram'ga yuborilmoqda", sent / total if total else None, done=sent, total=total)
+
+                await ctx.bot.send_file(ctx.owner_id, res.path, caption=res.caption(), parse_mode="html",
+                                        attributes=attrs, thumb=res.thumb or None, supports_streaming=True,
+                                        progress_callback=uploaded)
+            except Exception as e:
+                log.exception("TikTok fayli Telegram'ga yuborilmadi")
+                await bar.finish(f"❌ TikTok: Telegram'ga yuborilmadi ({type(e).__name__})", event, send_long)
+                continue
+            finally:
+                res.cleanup()
+        await bar.close()
+
+
 # ---------- ▶️ YouTube ----------
 async def _yt_card(event, vid: str, force: bool = False) -> None:
     """Video kartochkasi: muqova, nom, kanal, davomiylik va sifat tugmalari.
@@ -1379,6 +1424,7 @@ async def _dont_understand(event) -> None:
         "🤔 Tushunmadim. Men quyidagilarni qila olaman:\n\n"
         "▶️ <b>YouTube'dan yuklash</b> — video havolasini yuboring, sifatini tanlaysiz\n"
         "📥 <b>Instagram'dan yuklash</b> — post, reels yoki storis havolasini yuboring\n"
+        "🎵 <b>TikTok'dan yuklash</b> — video havolasini yuboring (suv belgisiz)\n"
         "💾 <b>Telegram'dan saqlash</b> — kanal xabarining havolasini yuboring\n"
         "🔎 <b>Qidirish</b> — «Ali yuborgan manzilni top», «wifi parolini qidir»\n"
         "💰 <b>Buxgalter</b> — «nonga 25 ming ishlatdim», «Alidan 200 ming oldim»\n"
@@ -1597,6 +1643,7 @@ BOT_COMMANDS = [
     ("guruhlar", "👥 Guruhlar: tanlangan guruh xabarlarini botga nusxalash"),
     ("igyukla", "📥 Instagram post/reels/storis mediasini yuklash"),
     ("yt", "▶️ YouTube'dan video yoki audio (MP3) yuklash"),
+    ("tt", "🎵 TikTok'dan videoni suv belgisiz yuklash"),
     ("find", "🔎 Chatlardan istalgan narsani topish"),
     ("save", "💾 Havoladagi mediani Saqlangan xabarlarga joylash"),
     ("bio", "🕒 Bio, iqtibos va online — tugmali panel"),
@@ -2682,6 +2729,18 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             return
         await _download_ig_links(event, links)
 
+    @_on(events.NewMessage(pattern=r"^/tt(?:@\w+)?(?:\s+([\s\S]+))?$", func=is_owner))
+    async def _tt_command(event):
+        urls = tiktok.parse_links(event.pattern_match.group(1) or "")
+        if not urls:
+            await event.respond(
+                "🎵 <b>TikTok'dan yuklash</b>\n\nHavolani yuboring — buyruq shart emas, shunchaki tashlang:\n"
+                "• <code>https://vm.tiktok.com/XXXXXXX/</code>\n"
+                "• <code>https://www.tiktok.com/@user/video/1234567890</code>\n\n"
+                "Video suv belgisiz (watermark'siz) keladi.", parse_mode="html")
+            return
+        await _download_tt_links(event, urls)
+
     @_on(events.NewMessage(pattern=r"^/yt(?:@\w+)?(?:\s+([\s\S]+))?$", func=is_owner))
     async def _yt_command(event):
         vids = youtube.parse_links(event.pattern_match.group(1) or "")
@@ -3625,6 +3684,10 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             if youtube.has_link(event.text):
                 for vid in youtube.parse_links(event.text):
                     await _yt_card(event, vid)
+                return
+            # TikTok havolasi -> videoni suv belgisiz yuklab beradi
+            if tiktok.has_link(event.text):
+                await _download_tt_links(event, tiktok.parse_links(event.text))
                 return
             # Instagram post/reels/storis havolasi -> mediani yuklab beradi
             if instagram.has_media_link(event.text):
