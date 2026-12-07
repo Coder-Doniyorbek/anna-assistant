@@ -159,9 +159,9 @@ GOOGLE_OAUTH_REFRESH_TOKEN = _str("GOOGLE_OAUTH_REFRESH_TOKEN")      # maxfiy! `
 GOOGLE_DRIVE_ROOT_FOLDER_ID = _str("GOOGLE_DRIVE_ROOT_FOLDER_ID")
 DRIVE_SYNC_MINUTES = max(1, _int("DRIVE_SYNC_MINUTES", 10))  # o'zgargan chatlar shuncha daqiqada bir yuklanadi
 # Chatlardagi rasm, video, ovozli va video-xabarlar Drive'ga asl sifatida (chat papkasiga) yuklanib boradi
-DRIVE_MEDIA_ENABLED = _bool("DRIVE_MEDIA_ENABLED", True)
-DRIVE_MEDIA_MAX_MB = _int("DRIVE_MEDIA_MAX_MB", 300)  # bundan katta fayl yuklanmaydi
-DRIVE_MEDIA_HISTORY = _bool("DRIVE_MEDIA_HISTORY", True)  # mavjud chatlardagi eski rasm/videolar ham
+DRIVE_MEDIA_ENABLED = _bool("DRIVE_MEDIA_ENABLED", False)  # yoqilsa Drive tez to'ladi (15 GB)
+DRIVE_MEDIA_MAX_MB = _int("DRIVE_MEDIA_MAX_MB", 20)  # bundan katta fayl yuklanmaydi
+DRIVE_MEDIA_HISTORY = _bool("DRIVE_MEDIA_HISTORY", False)  # mavjud chatlardagi eski rasm/videolar ham
 
 # --- Kuzatuv: tahrir ---
 EDIT_ALERTS = _bool("EDIT_ALERTS", True)              # suhbatdosh xabarini tahrirlasa — ogohlantirish
@@ -178,7 +178,7 @@ IG_SYNC_LIMIT = _int("IG_SYNC_LIMIT", 1000)
 IG_DRIVE = _bool("IG_DRIVE", True)       # Instagram arxivi Google Drive'ga HTML bo'lib yuklanadi
 # Yozishmalardagi rasm, video, ovozli xabarlar arxivga YUKLAB OLINADI (o'chirilsa ham sizda qoladi).
 # Shu hajmgacha (KB) bazaga saqlanadi va HTML ichida ochiladi; kattalari Drive'ga yuklanadi
-IG_MEDIA_ENABLED = _bool("IG_MEDIA_ENABLED", True)
+IG_MEDIA_ENABLED = _bool("IG_MEDIA_ENABLED", False)
 IG_MEDIA_MAX_KB = _int("IG_MEDIA_MAX_KB", 3072)        # bazadagi nusxa (MongoDB hujjati 16 MB gacha)
 IG_MEDIA_DRIVE_MAX_MB = _int("IG_MEDIA_DRIVE_MAX_MB", 100)   # Drive'ga shu hajmgacha
 IG_HTML_MEDIA_MB = _int("IG_HTML_MEDIA_MB", 40)        # bitta HTML faylga joylanadigan media hajmi
@@ -205,7 +205,7 @@ WEEKLY_REPORT_TIME = _str("WEEKLY_REPORT_TIME", "20:00")
 # --- Bazani Google Drive'ga zaxiralash ---
 BACKUP_ENABLED = _bool("BACKUP_ENABLED", True)
 BACKUP_TIME = _str("BACKUP_TIME", "04:00")
-BACKUP_KEEP_DAYS = max(1, _int("BACKUP_KEEP_DAYS", 14))
+BACKUP_KEEP_DAYS = max(1, _int("BACKUP_KEEP_DAYS", 3))
 DRIVE_MEDIA_FILES = _bool("DRIVE_MEDIA_FILES", False)  # hujjat/fayllar (pdf, zip ...) ham yuklansinmi
 # Bir vaqtda faqat bitta nusxa ishlasin (ikki nusxa = bot har xabarni ikki marta yuboradi)
 SINGLE_INSTANCE = _bool("SINGLE_INSTANCE", True)

@@ -499,6 +499,7 @@ def test_too_big_video_skipped_and_new_media_goes_first(google, media_store, mon
 def test_history_media_queued_from_old_chats(google, monkeypatch):
     import runtime
     monkeypatch.setattr(runtime, "_values", dict(runtime.DEFAULTS, drive_media=True))
+    monkeypatch.setattr(config, "DRIVE_MEDIA_HISTORY", True)
     assert archive._as_history({"media": "video"})["drive_media"] == "history"
     assert "drive_media" not in archive._as_history({"media": "stiker"})
     assert "drive_media" not in archive._as_history({"media": None})
