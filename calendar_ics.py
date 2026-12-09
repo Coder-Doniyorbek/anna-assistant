@@ -99,3 +99,47 @@ async def current_busy(now: datetime) -> Busy | None:
         elif start <= until + timedelta(minutes=5):  # oraliq 5 daqiqadan kam — davomi deb hisoblanadi
             until = max(until, end)
     return Busy(until) if until else None
+
+
+# ---------- 🌅 ertalabki brifing uchun: bugungi tadbirlar NOMI bilan (faqat egasiga ko'rsatiladi) ----------
+@dataclass
+class Event:
+    start: datetime | None   # None — butun kunlik tadbir
+    end: datetime | None
+    title: str
+
+
+def _parse_events(raw: bytes, day: date) -> list[Event]:
+    import icalendar
+    import recurring_ical_events
+
+    tz = ZoneInfo(config.TIMEZONE)
+    begin = datetime.combine(day, datetime.min.time(), tz)
+    cal = icalendar.Calendar.from_ical(raw)
+    out = []
+    for ev in recurring_ical_events.of(cal).between(begin, begin + timedelta(days=1)):
+        if str(ev.get("STATUS", "")).upper() == "CANCELLED" or ev.get("DTSTART") is None:
+            continue
+        title = " ".join(str(ev.get("SUMMARY") or "").split())[:80] or "(nomsiz)"
+        start = ev["DTSTART"].dt
+        if isinstance(start, date) and not isinstance(start, datetime):
+            out.append(Event(None, None, title))
+            continue
+        end = ev["DTEND"].dt if ev.get("DTEND") is not None else start + timedelta(hours=1)
+        start = (start if start.tzinfo else start.replace(tzinfo=tz)).astimezone(tz)
+        end = (end if end.tzinfo else end.replace(tzinfo=tz)).astimezone(tz)
+        out.append(Event(start, end, title))
+    out.sort(key=lambda e: (e.start is not None, e.start or begin))
+    return out
+
+
+async def events_on(day: date) -> list[Event] | None:
+    """Shu kundagi tadbirlar (nomi bilan). Kalendar sozlanmagan bo'lsa yoki o'qilmasa — None."""
+    if not config.CALENDAR_ICS_URL:
+        return None
+    try:
+        raw = await asyncio.to_thread(_fetch_sync)
+        return await asyncio.to_thread(_parse_events, raw, day)
+    except Exception as e:
+        log.warning("Brifing uchun kalendar o'qilmadi (%s)", type(e).__name__)
+        return None

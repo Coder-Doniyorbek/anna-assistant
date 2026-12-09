@@ -72,7 +72,9 @@ HELP = (
     "⏰ «ertaga 6:30 da uyg'ot» — «✅ Uyg'ondim» bosmaguningizcha har daqiqada jiringlaydi "
     "(2-akkaunt ulangan bo'lsa — telefoningizga Telegram qo'ng'irog'i ham qiladi)\n"
     "🔔 «soat 15 da Aliga qo'ng'iroqni eslat», «har kuni 22:00 da dori ichishni eslat»\n"
-    "/budilnik — ro'yxat; bekor qilish: «budilniklarni o'chir»\n\n"
+    "/budilnik — ro'yxat; bekor qilish: «budilniklarni o'chir»\n"
+    "/brifing — ertalabki brifing: ob-havo, bugungi rejalar, eslatmalar (har kuni ertalab o'zi ham keladi)\n"
+    "🤝 Chatda «ertaga yuboraman» kabi va'da bersangiz — Anna o'zi eslatma qo'yadi\n\n"
     "<b>🔎 Chatlardan qidirish</b>\n"
     "Botga oddiy yozing yoki ayting — istalgan narsani topadi: «Ali menga tashlagan usernameni top», "
     "«Vali yuborgan manzilni topib ber», «Sardor kecha tashlagan pdf faylni qidir», "
@@ -367,6 +369,23 @@ async def send_long(send, text: str, *, buttons=None, **kwargs) -> None:
 async def send_html(text: str) -> None:
     """Egasiga HTML xabar (kunlik hisobot uchun). Uzun bo'lsa bo'laklab yuboriladi."""
     await send_long(lambda t, **kw: ctx.bot.send_message(ctx.owner_id, t, **kw), text, parse_mode="html")
+
+
+async def send_voice(audio: bytes, caption: str | None = None) -> None:
+    """Egasiga ovozli xabar (ertalabki brifing uchun)."""
+    f = io.BytesIO(audio)
+    f.name = "brifing.ogg"
+    await ctx.bot.send_file(ctx.owner_id, f, voice_note=True, caption=caption)
+
+
+async def send_promise(text: str, item_id: str) -> None:
+    """🤝 Va'da eslatmasi qo'yilgani haqida xabar + «Kerak emas» tugmasi."""
+    await ctx.bot.send_message(ctx.owner_id, text, parse_mode="html",
+                               buttons=[[Button.inline("❌ Kerak emas", f"pdel:{item_id}".encode())]])
+
+
+def owner_id() -> int:
+    return ctx.owner_id
 
 
 def _who(name: str, username: str | None, chat_id: int) -> str:
@@ -3601,6 +3620,22 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
     @_on(events.NewMessage(pattern=r"^/(budilnik|alarms|eslatmalar)$", func=is_owner))
     async def _alarms_cmd(event):
         await event.respond(await assistant.list_text(event.sender_id))
+
+    @_on(events.CallbackQuery(pattern=rb"^pdel:", func=is_owner))
+    async def _promise_del(event):
+        item_id = event.data.decode().partition(":")[2]
+        done = await assistant.remove(item_id)
+        await event.answer("🗑 Eslatma o'chirildi" if done else "Bu eslatma allaqachon yo'q")
+        try:
+            await event.edit(buttons=None)
+        except Exception:
+            pass
+
+    @_on(events.NewMessage(pattern=r"^/(brifing|briefing)$", func=is_owner))
+    async def _briefing_cmd(event):
+        import briefing
+        text, _spoken = await briefing.make(event.sender_id)
+        await event.respond(text, parse_mode="html")
 
     @_on(events.CallbackQuery(pattern=rb"^(wake|snooze):", func=is_owner))
     async def _alarm_button(event):

@@ -27,6 +27,7 @@ import tg_login
 import userbot
 import voicelab
 import weekly
+import briefing
 from bio_updater import BioUpdater, validate_settings
 from presence import keep_online
 from tg_client import login, setup_logging, start_bot
@@ -313,6 +314,9 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
         background.append(supervise("Kunlik hisobot", report.run(control_bot.send_html, control_bot.account_slots)))
     if config.FINANCE_ENABLED:
         background.append(supervise("Moliya hisoboti", finance.run_reports(control_bot.send_html)))
+    if config.BRIEFING_ENABLED:
+        background.append(supervise("Ertalabki brifing", briefing.run(control_bot.send_html, control_bot.send_voice,
+                                                                     control_bot.owner_id)))
 
     log.info("6/6 Hammasi ishga tushdi: %d fon vazifasi, xotira %s. To'xtatish: Ctrl+C",
              len(background), health.memory_note())

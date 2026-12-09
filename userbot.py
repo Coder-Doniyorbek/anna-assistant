@@ -15,6 +15,7 @@ from telethon.tl.types import User
 import ai
 import availability
 import control_bot
+import promises
 import runtime
 import saver
 import storage
@@ -42,6 +43,17 @@ _ai_voice_pending: dict[int, int] = defaultdict(int)  # AI yuborayotgan ovozli x
 # (saqlash/forward taqiqlangan bo'lsa ham) Saqlangan xabarlarga olinadi. Reply'siz — chatdagi oxirgi media.
 SAVE_CMD_RE = re.compile(r"^\s*\.(?:s|saqla|save)\s*$", re.IGNORECASE)
 _bg_tasks: set = set()
+
+
+async def _check_promise(event, chat_id: int, text: str) -> None:
+    """Egasi shaxsiy chatda va'da bergan bo'lsa ("ertaga yuboraman") — eslatma qo'yiladi (promises.py)."""
+    try:
+        chat = await event.get_chat()
+        from telethon import utils as _tg_utils
+        name = _tg_utils.get_display_name(chat) or str(chat_id)
+    except Exception:
+        name = str(chat_id)
+    await promises.check(chat_id, name, text, control_bot.owner_id(), control_bot.send_promise)
 
 
 async def _save_here(client, event, slot: int = 1) -> None:
@@ -642,6 +654,10 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
         if text:
             await storage.add_history(chat_id, "assistant", f"{ai.OWNER_WROTE_PREFIX} {text}")
         log.info("Egasi %s chatiga o'zi yozdi — AI %d daqiqa jim", chat_id, OWNER_TAKEOVER_MINUTES)
+        if text and promises.looks_like_promise(text):
+            task = asyncio.create_task(_check_promise(event, chat_id, text))
+            _bg_tasks.add(task)
+            task.add_done_callback(_bg_tasks.discard)
 
     if slot != 1:
         import channels as _channels

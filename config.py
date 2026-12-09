@@ -169,6 +169,14 @@ CALENDAR_ICS_URL = _str("CALENDAR_ICS_URL")  # Google Calendar "maxfiy iCal manz
 REPORT_ENABLED = _bool("REPORT_ENABLED", True)
 REPORT_TIME = _str("REPORT_TIME", "21:00")  # Toshkent vaqti bilan
 
+# --- 🌅 Ertalabki brifing: ob-havo, bugungi kalendar, eslatmalar, kechagi xabarlar (briefing.py) ---
+BRIEFING_ENABLED = _bool("BRIEFING_ENABLED", True)
+BRIEFING_TIME = _str("BRIEFING_TIME", "07:00")    # Toshkent vaqti bilan
+BRIEFING_VOICE = _bool("BRIEFING_VOICE", False)   # ovozli ham yuborilsinmi (VoiceLab kreditini sarflaydi)
+
+# --- 🤝 Va'dalarni eslatish: "ertaga yuboraman" kabi yozsangiz — eslatma qo'yiladi (promises.py) ---
+PROMISES_ENABLED = _bool("PROMISES_ENABLED", True)
+
 # --- Shaxsiy buxgalter (botga yozilgan/aytilgan kirim-chiqimlar) ---
 FINANCE_ENABLED = _bool("FINANCE_ENABLED", True)
 FINANCE_REPORT_TIME = _str("FINANCE_REPORT_TIME", "22:00")  # kunlik moliya hisoboti (Toshkent vaqti)

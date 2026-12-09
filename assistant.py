@@ -288,6 +288,18 @@ async def cancel(uid: int, which: str) -> str:
     return f"🗑 Bekor qilindi: {len(ids)} ta."
 
 
+async def remove(item_id: str) -> bool:
+    """Budilnik/eslatmani id bo'yicha o'chiradi (masalan, va'da eslatmasidagi «Kerak emas» tugmasi)."""
+    async with _lock:
+        items = await _load()
+        before = len(items)
+        items[:] = [a for a in items if a["id"] != item_id]
+        if len(items) == before:
+            return False
+        await _save()
+    return True
+
+
 def _finish(a: dict) -> bool:
     """Budilnik/eslatma tugadi: har kungisi ertangi kunga o'tadi (True), bir martalisi o'chadi (False)."""
     a["ringing_since"], a["last_ring"], a["last_call"] = None, 0.0, 0.0
