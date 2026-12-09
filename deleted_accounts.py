@@ -7,7 +7,6 @@ ismi ham, username'i ham yo'qoladi, lekin yozishma chatda turadi.
   «Aziz aka», «Dilnoza»...) — AI bilan, AI yo'q bo'lsa oddiy qoida bilan;
 - bot orqali ro'yxat: «o'chirilgan akkauntlarni ko'rsat», qidiruv esa taxminiy ism bo'yicha ham topadi.
 """
-import json
 import logging
 import re
 import time
@@ -102,20 +101,16 @@ async def ai_guess(docs: list[dict]) -> tuple[dict, int]:
     """({"name","confidence","hint"}, tokenlar). AI xatosida istisno chiqaradi."""
     import ai
     text = archive.chat_lines_from(docs, "Suhbatdosh", max_chars=GUESS_CHARS)
-    resp = await ai._get_client().chat.completions.create(
-        model=config.OPENAI_MODEL,
-        messages=[{"role": "system", "content": NAME_PROMPT}, {"role": "user", "content": text}],
-        response_format={"type": "json_object"}, temperature=0, max_tokens=150,
-    )
-    data = json.loads(resp.choices[0].message.content or "{}")
+    data, tokens = await ai.chat_json(NAME_PROMPT, text, max_tokens=150)
     name = " ".join(str(data.get("name") or "").split())[:40]
     conf = data.get("confidence") if data.get("confidence") in ("high", "medium", "low") else "low"
     return ({"name": name, "confidence": conf, "hint": str(data.get("hint") or "")[:200]},
-            getattr(resp.usage, "total_tokens", 0) or 0)
+            tokens)
 
 
 async def _ai_allowed() -> bool:
-    if not config.OPENAI_API_KEY:
+    import ai
+    if not ai.enabled():
         return False
     try:
         st = await storage.get_stats()

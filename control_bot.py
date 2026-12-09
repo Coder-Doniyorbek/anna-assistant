@@ -2393,8 +2393,9 @@ def _remember(store: dict, value) -> str:
 
 
 async def _ai_ok() -> bool:
-    """AI ishlatsa bo'ladimi (kalit bor va kunlik limit tugamagan)."""
-    if not config.OPENAI_API_KEY:
+    """AI ishlatsa bo'ladimi (sozlangan va kunlik limit tugamagan)."""
+    import ai
+    if not ai.enabled():
         return False
     try:
         st = await storage.get_stats()

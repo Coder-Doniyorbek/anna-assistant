@@ -15,7 +15,6 @@ import calendar
 import csv
 import html
 import io
-import json
 import logging
 import re
 from collections import defaultdict
@@ -164,23 +163,15 @@ def looks_financial(text: str) -> bool:
 
 async def parse(text: str) -> dict:
     """{"finance": bool, "items": [...], "tokens": int, "ai": bool}. AI xatosida istisno chiqaradi."""
-    import ai  # openai faqat kerak bo'lganda
+    import ai  # AI faqat kerak bo'lganda
 
     today = now()
-    resp = await ai._get_client().chat.completions.create(
-        model=config.OPENAI_MODEL,
-        messages=[{"role": "system", "content": PROMPT},
-                  {"role": "user", "content": f"Bugun: {today:%Y-%m-%d}, {WEEKDAYS[today.weekday()]}.\n"
-                                              f"Matn: {text[:2000]}"}],
-        response_format={"type": "json_object"},
-        temperature=0,
-        max_tokens=600,
-    )
-    data = json.loads(resp.choices[0].message.content or "{}")
+    data, tokens = await ai.chat_json(
+        PROMPT, f"Bugun: {today:%Y-%m-%d}, {WEEKDAYS[today.weekday()]}.\nMatn: {text[:2000]}", max_tokens=600)
     items = clean_items(data.get("items"))
     return {"finance": bool(data.get("finance")) or bool(items),
             "items": items,
-            "tokens": getattr(resp.usage, "total_tokens", 0) or 0,
+            "tokens": tokens,
             "ai": True}
 
 

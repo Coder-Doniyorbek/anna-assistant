@@ -157,7 +157,8 @@ async def main() -> None:
     if health.limit_malloc_arenas():
         log.info("Xotira: glibc arenalari 2 taga cheklandi (MALLOC_ARENA_MAX=2 kabi)")
     log.info("1/6 Sozlamalar tekshirilyapti (xotira %s)", health.memory_note())
-    config.require("API_ID", "API_HASH", "BOT_TOKEN", "OPENAI_API_KEY", "GOOGLE_OAUTH_CLIENT_ID",
+    config.require("API_ID", "API_HASH", "BOT_TOKEN", *([] if ai.is_claude() else ["OPENAI_API_KEY"]),
+                   "GOOGLE_OAUTH_CLIENT_ID",
                    "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_DRIVE_ROOT_FOLDER_ID")
     if config.BIO_ENABLED:
         validate_settings()
@@ -214,7 +215,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
     if problem:
         log.error("AI: %s. Kotiba hozircha faqat shablon matn bilan javob beradi.", problem)
     else:
-        log.info("OpenAI kaliti ishlayapti (model: %s)", config.OPENAI_MODEL)
+        log.info("AI ishlayapti: %s", ai.label())
     log.info("Ovoz sozlamalari: %s", voicelab.describe())
     if voicelab.audio_tools_problem():
         log.error(voicelab.audio_tools_problem())

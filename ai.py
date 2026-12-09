@@ -1,25 +1,171 @@
-"""OpenAI orqali kotiba javobi + egasi uchun qisqa xulosa."""
+"""AI: kotiba javobi, xulosa, rasm tavsifi va boshqa modullar uchun umumiy chat_json().
+
+Standart — Claude (AI_PROVIDER=claude): Claude Pro/Max obunangiz orqali, `claude` login bilan ishlaydi,
+API kalit va alohida balans kerak emas. Claude Agent SDK har so'rovda Claude Code'ni ishga tushiradi
+(asboblarsiz, faqat matn). AI_PROVIDER=openai — eski yo'l (OPENAI_API_KEY bilan).
+Ovozni matnga o'girish — VoiceLab (zaxira: OpenAI, kalit bo'lsa); Claude ovozni eshitmaydi.
+"""
+import asyncio
 import base64
 import io
 import json
 import logging
 import re
+import tempfile
 
-from openai import AsyncOpenAI
-
-from config import (ASSISTANT_NAME, OPENAI_API_KEY, OPENAI_MODEL, OPENAI_TRANSCRIBE_MODEL,
-                    OWNER_CALL_NAME, OWNER_NAME, OWNER_PROFILE_FILE)
+from config import (AI_PROVIDER, ASSISTANT_NAME, CLAUDE_MAX_PARALLEL, CLAUDE_MODEL, CLAUDE_TIMEOUT,
+                    OPENAI_API_KEY, OPENAI_MODEL, OPENAI_TRANSCRIBE_MODEL, OWNER_CALL_NAME, OWNER_NAME,
+                    OWNER_PROFILE_FILE)
 
 log = logging.getLogger("ai")
-_client: AsyncOpenAI | None = None
+_client = None
 
 
-def _get_client() -> AsyncOpenAI:
+def _get_client():
     # Kalit bo'sh bo'lsa import paytida yiqilmasligi uchun klient kerak bo'lganda yaratiladi
     global _client
     if _client is None:
+        from openai import AsyncOpenAI
         _client = AsyncOpenAI(api_key=OPENAI_API_KEY)
     return _client
+
+
+def is_claude() -> bool:
+    return AI_PROVIDER != "openai"
+
+
+def enabled() -> bool:
+    """AI sozlanganmi. Claude — login tekshiruvi check_key() da; OpenAI — kalit bo'lishi kerak."""
+    return True if is_claude() else bool(OPENAI_API_KEY)
+
+
+def label() -> str:
+    return f"Claude ({CLAUDE_MODEL})" if is_claude() else f"OpenAI ({OPENAI_MODEL})"
+
+
+# ---------- umumiy so'rov: Claude yoki OpenAI ----------
+_JSON_ONLY = ("\n\nJavobni FAQAT bitta JSON obyekt ko'rinishida qaytar: ``` belgisiz, izohsiz, "
+              "JSON'dan oldin va keyin hech narsa yozma.")
+_claude_sem: asyncio.Semaphore | None = None
+_claude_cwd: str | None = None
+
+
+def parse_json(text: str) -> dict:
+    """Model javobidan JSON obyektni ajratib oladi (```json ... ``` yoki atrofidagi gaplar bo'lsa ham)."""
+    t = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text or "").strip()
+    try:
+        data = json.loads(t)
+    except json.JSONDecodeError:
+        start, end = t.find("{"), t.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError(f"AI JSON qaytarmadi: {t[:200]!r}") from None
+        data = json.loads(t[start:end + 1])
+    return data if isinstance(data, dict) else {}
+
+
+def _transcript(history: list[dict]) -> str:
+    """OpenAI uslubidagi suhbat tarixini Claude uchun bitta matnga aylantiradi."""
+    lines = []
+    for h in history:
+        content = str(h.get("content", "")).strip()
+        if h.get("role") == "user":
+            lines.append(f"Suhbatdosh: {content}")
+        elif content.startswith(OWNER_WROTE_PREFIX):
+            lines.append(content)
+        else:
+            lines.append(f"{ASSISTANT_NAME} (sen): {content}")
+    return ("Suhbat tarixi (eskidan yangiga):\n\n" + "\n\n".join(lines)
+            + "\n\n---\nSuhbatdoshning oxirgi xabar(lar)iga javob yoz.")
+
+
+def _claude_options(system: str):
+    from claude_agent_sdk import ClaudeAgentOptions
+
+    global _claude_cwd
+    if _claude_cwd is None:
+        # Claude Code loyiha fayllarini (CLAUDE.md, .env) o'qimasligi uchun bo'sh papkada ishlaydi
+        _claude_cwd = tempfile.mkdtemp(prefix="anna_claude_")
+    fields = ClaudeAgentOptions.__dataclass_fields__
+    opts = {"system_prompt": system, "model": CLAUDE_MODEL, "max_turns": 1,
+            "allowed_tools": [], "cwd": _claude_cwd}
+    if "tools" in fields:
+        opts["tools"] = []             # hech qanday asbob (fayl, terminal, internet) — faqat matn javob
+    else:
+        opts["disallowed_tools"] = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch",
+                                    "Task", "NotebookEdit", "TodoWrite"]
+    if "setting_sources" in fields:
+        opts["setting_sources"] = []   # foydalanuvchi/loyiha sozlamalari va CLAUDE.md yuklanmaydi
+    return ClaudeAgentOptions(**opts)
+
+
+async def _claude_complete(system: str, prompt: str, image: tuple[bytes, str] | None = None) -> tuple[str, int]:
+    from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, query
+
+    global _claude_sem
+    if _claude_sem is None:
+        _claude_sem = asyncio.Semaphore(CLAUDE_MAX_PARALLEL)
+
+    if image:
+        data, mime = image
+
+        async def _stream():
+            yield {"type": "user", "parent_tool_use_id": None, "session_id": "default",
+                   "message": {"role": "user", "content": [
+                       {"type": "image", "source": {"type": "base64", "media_type": mime,
+                                                    "data": base64.b64encode(data).decode()}},
+                       {"type": "text", "text": prompt}]}}
+        stream_prompt = _stream()
+    else:
+        stream_prompt = prompt
+
+    async def _run() -> tuple[str, int]:
+        parts: list[str] = []
+        final, tokens = "", 0
+        async for msg in query(prompt=stream_prompt, options=_claude_options(system)):
+            if isinstance(msg, AssistantMessage):
+                if getattr(msg, "error", None):
+                    raise RuntimeError(f"Claude xatosi: {msg.error}")
+                parts.extend(b.text for b in msg.content if isinstance(b, TextBlock))
+            elif isinstance(msg, ResultMessage):
+                if msg.is_error:
+                    raise RuntimeError(f"Claude xatosi: {msg.result or msg.subtype}")
+                final = msg.result or ""
+                u = msg.usage or {}
+                tokens = sum(int(u.get(k) or 0) for k in ("input_tokens", "output_tokens",
+                                                           "cache_creation_input_tokens", "cache_read_input_tokens"))
+        return (final or "".join(parts)).strip(), tokens
+
+    async with _claude_sem:
+        return await asyncio.wait_for(_run(), timeout=CLAUDE_TIMEOUT)
+
+
+async def complete(system: str, user: str | list[dict], *, max_tokens: int = 400, temperature: float = 0.0,
+                   json_mode: bool = False, image: tuple[bytes, str] | None = None) -> tuple[str, int]:
+    """Bitta AI so'rovi -> (matn, tokenlar). user: matn yoki suhbat tarixi [{'role','content'}].
+    image: (baytlar, mime) — rasm bilan birga. Xatoda istisno chiqaradi."""
+    if is_claude():
+        prompt = _transcript(user) if isinstance(user, list) else user
+        return await _claude_complete(system + (_JSON_ONLY if json_mode else ""), prompt, image)
+
+    if isinstance(user, list):
+        messages = [{"role": "system", "content": system}, *user]
+    elif image:
+        url = f"data:{image[1]};base64,{base64.b64encode(image[0]).decode()}"
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": [
+            {"type": "text", "text": user}, {"type": "image_url", "image_url": {"url": url, "detail": "low"}}]}]
+    else:
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+    kw = {"response_format": {"type": "json_object"}} if json_mode else {}
+    resp = await _get_client().chat.completions.create(
+        model=OPENAI_MODEL, messages=messages, temperature=temperature, max_tokens=max_tokens, **kw)
+    return (resp.choices[0].message.content or "").strip(), getattr(resp.usage, "total_tokens", 0) or 0
+
+
+async def chat_json(system: str, user: str | list[dict], *, max_tokens: int = 400,
+                    temperature: float = 0.0) -> tuple[dict, int]:
+    """JSON javob -> (dict, tokenlar). JSON bo'lmasa ValueError."""
+    text, tokens = await complete(system, user, max_tokens=max_tokens, temperature=temperature, json_mode=True)
+    return parse_json(text), tokens
 
 
 def _load_owner_profile() -> str:
@@ -173,14 +319,7 @@ async def generate(history: list[dict], context: str = "") -> dict:
     context: joriy holat (egasi qachongacha band, suhbatdosh turi) — har safar yangidan beriladi."""
     ongoing, stage = _stage(history)
     system = SYSTEM_PROMPT + "\n\nJoriy holat:\n" + (f"{context}\n" if context else "") + stage
-    resp = await _get_client().chat.completions.create(
-        model=OPENAI_MODEL,
-        messages=[{"role": "system", "content": system}, *history],
-        response_format={"type": "json_object"},
-        temperature=0.5,
-        max_tokens=400,
-    )
-    data = json.loads(resp.choices[0].message.content or "{}")
+    data, tokens = await chat_json(system, history, max_tokens=400, temperature=0.5)
     reply = str(data.get("reply", "")).strip()
     if not reply:
         raise ValueError(f"AI bo'sh javob qaytardi: {data!r}")
@@ -193,7 +332,7 @@ async def generate(history: list[dict], context: str = "") -> dict:
         "call_owner": data.get("call_owner") is True,
         "spam": data.get("spam") is True,
         "reply_to": _as_index(data.get("reply_to")),
-        "tokens": getattr(resp.usage, "total_tokens", 0) or 0,
+        "tokens": tokens,
     }
 
 
@@ -207,7 +346,9 @@ async def speak(text: str) -> bytes:
 
 
 async def check_key() -> str | None:
-    """Ishga tushishda kalitni tekshiradi. Muammo bo'lsa, tushunarli matn qaytaradi (kalitni chiqarmaydi)."""
+    """Ishga tushishda AI ishlashini tekshiradi. Muammo bo'lsa, tushunarli matn qaytaradi (kalitni chiqarmaydi)."""
+    if is_claude():
+        return await _check_claude()
     import openai
 
     try:
@@ -219,6 +360,29 @@ async def check_key() -> str | None:
         return f"OPENAI_MODEL '{OPENAI_MODEL}' topilmadi yoki bu kalitga ochiq emas"
     except openai.APIError as e:
         return f"OpenAI tekshiruvi o'tmadi ({type(e).__name__})"
+
+
+_LOGIN_PROBLEM = re.compile(r"login|log in|authenticat|oauth|401|invalid api key|credential|not logged", re.I)
+
+
+async def _check_claude() -> str | None:
+    try:
+        import claude_agent_sdk  # noqa: F401
+    except ImportError:
+        return "claude-agent-sdk o'rnatilmagan — pip install -r requirements.txt"
+    try:
+        text, _ = await _claude_complete("Faqat OK so'zini yoz.", "ping")
+        return None if text else "Claude bo'sh javob qaytardi"
+    except Exception as e:
+        msg = str(e)
+        if type(e).__name__ == "CLINotFoundError":
+            return "Claude Code topilmadi — pip install -U claude-agent-sdk (yoki npm i -g @anthropic-ai/claude-code)"
+        if _LOGIN_PROBLEM.search(msg):
+            return ("Claude'ga kirilmagan yoki login muddati tugagan — kompyuterda terminalda `claude` yozib "
+                    "/login qiling; serverda CLAUDE_CODE_OAUTH_TOKEN ni yangilang (`claude setup-token`)")
+        if "limit" in msg.lower():
+            return f"Claude obuna limiti tugagan — keyinroq o'zi tiklanadi ({msg[:120]})"
+        return f"Claude tekshiruvi o'tmadi ({type(e).__name__}: {msg[:150]})"
 
 
 # ---------- media: ovoz va rasm ----------
@@ -238,6 +402,8 @@ async def transcribe(data: bytes, filename: str = "voice.ogg") -> str:
             if not OPENAI_API_KEY:
                 raise
             log.warning("VoiceLab matnga o'gira olmadi (%s) — OpenAI ishlatiladi", e)
+    if not OPENAI_API_KEY:
+        raise ValueError("ovozni matnga o'girish uchun VOICELAB_API_KEY kerak (Claude ovozni eshitmaydi)")
     return await _openai_transcribe(data, filename)
 
 
@@ -260,20 +426,11 @@ async def describe_image(data: bytes, mime: str = "image/jpeg") -> str:
     """Rasmni qisqa tasvirlaydi va undagi matnni o'qiydi."""
     if len(data) > IMAGE_MAX_BYTES:
         raise ValueError("rasm juda katta")
-    url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
-    resp = await _get_client().chat.completions.create(
-        model=OPENAI_MODEL,
-        messages=[{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": "Bu rasmni o'zbek tilida 1-3 gapda tasvirla. Rasmda matn bo'lsa, "
-                                         "uni aynan o'qib ber. Faqat tasvirni yoz, boshqa gap qo'shma."},
-                {"type": "image_url", "image_url": {"url": url, "detail": "low"}},
-            ],
-        }],
-        max_tokens=300,
-    )
-    text = (resp.choices[0].message.content or "").strip()
+    text, _ = await complete(
+        "Sen rasmlarni aniq tasvirlaydigan yordamchisan.",
+        "Bu rasmni o'zbek tilida 1-3 gapda tasvirla. Rasmda matn bo'lsa, uni aynan o'qib ber. "
+        "Faqat tasvirni yoz, boshqa gap qo'shma.",
+        max_tokens=300, image=(data, mime))
     # Model rasmni tasvirlashdan bosh tortsa, bu "tavsif" emas — oddiy "[media: rasm]" sifatida qoladi
     if _REFUSAL.search(text):
         log.info("Rasm tasvirlanmadi (model bosh tortdi)")
@@ -311,17 +468,11 @@ def parse_summary(data: dict) -> dict:
 async def summarize_chat(lines: str, them: str, today: str) -> dict:
     """Yozishma xulosasi. {"summary", "topics", "open_questions", "tokens"}"""
     system = SUMMARY_PROMPT.format(owner=OWNER_NAME, them=them or "Suhbatdosh", today=today)
-    resp = await _get_client().chat.completions.create(
-        model=OPENAI_MODEL,
-        messages=[{"role": "system", "content": system}, {"role": "user", "content": lines}],
-        response_format={"type": "json_object"},
-        temperature=0.2,
-        max_tokens=700,
-    )
+    text, tokens = await complete(system, lines, max_tokens=700, temperature=0.2, json_mode=True)
     try:
-        data = json.loads(resp.choices[0].message.content or "{}")
-    except json.JSONDecodeError:
+        data = parse_json(text)
+    except ValueError:
         data = {}
-    result = parse_summary(data if isinstance(data, dict) else {})
-    result["tokens"] = getattr(resp.usage, "total_tokens", 0) or 0
+    result = parse_summary(data)
+    result["tokens"] = tokens
     return result

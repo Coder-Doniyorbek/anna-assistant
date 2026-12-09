@@ -128,6 +128,14 @@ OWNER_ID = _int("OWNER_ID", 0)
 # --- Nazorat boti va AI (faqat main.py / kotiba rejimi uchun) ---
 BOT_TOKEN = _str("BOT_TOKEN")
 BOT_SESSION = _path("anna_bot")
+# --- AI: claude (Claude Pro/Max obunangiz, `claude` login orqali — API kalit kerak emas) | openai ---
+AI_PROVIDER = _str("AI_PROVIDER", "claude").lower()
+# sonnet (aqlli + tez, tavsiya) | opus (eng aqlli, obuna limiti tezroq tugaydi) | haiku (eng tez) | to'liq model id
+CLAUDE_MODEL = _str("CLAUDE_MODEL", "sonnet")
+CLAUDE_MAX_PARALLEL = max(1, _int("CLAUDE_MAX_PARALLEL", 2))  # bir vaqtda nechta Claude so'rovi (har biri jarayon)
+CLAUDE_TIMEOUT = max(30, _int("CLAUDE_TIMEOUT", 120))         # bitta javobni kutish (soniya)
+# Serverda (Render, Docker) terminal yo'q: kompyuterda `claude setup-token` bilan olingan tokenni
+# CLAUDE_CODE_OAUTH_TOKEN sifatida bering — Claude uni o'zi o'qiydi (MAXFIY!)
 OPENAI_API_KEY = _str("OPENAI_API_KEY")
 OPENAI_MODEL = _str("OPENAI_MODEL", "gpt-4o-mini")
 OPENAI_TRANSCRIBE_MODEL = _str("OPENAI_TRANSCRIBE_MODEL", "whisper-1")  # ovozli xabarlar uchun
