@@ -169,6 +169,12 @@ class FakeStorage:
     async def set_runtime(self, **values):
         self.d_runtime.update(values)
 
+    async def get_alarms(self):
+        return [dict(a) for a in self.d_runtime.get("_alarms", [])]
+
+    async def save_alarms(self, items):
+        self.d_runtime["_alarms"] = [dict(a) for a in items]
+
     def _bio(self, slot):
         if slot == 1:
             return self.d_bio

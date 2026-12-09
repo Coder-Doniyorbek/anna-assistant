@@ -64,9 +64,7 @@ def test_parse_uses_ai(monkeypatch):
 
     async def fake_complete(system, user, **kw):
         assert kw["json_mode"] is True and "nonga" in user
-        return "```json
-" + json.dumps(payload) + "
-```", 123   # Claude ba'zan ``` bilan o'raydi
+        return "```json\n" + json.dumps(payload) + "\n```", 123   # Claude ba'zan ``` bilan o'raydi
 
     monkeypatch.setattr(ai, "complete", fake_complete)
     res = run(finance.parse("nonga 25 ming, Alidan 200 ming oldim"))
