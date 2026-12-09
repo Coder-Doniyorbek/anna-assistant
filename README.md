@@ -175,7 +175,7 @@ qo'yilishi mumkin. 300 soniyada soat 5 daqiqalik qadam bilan yangilanadi (14:30,
 ## 4.0. 🤖 AI: Claude login orqali
 
 Kotiba, xulosa, rasm tavsifi, buxgalter va qidiruv **Claude** orqali ishlaydi (standart `AI_PROVIDER=claude`,
-`CLAUDE_MODEL=sonnet`). Claude Pro/Max obunangiz ishlatiladi — OpenAI kaliti va balansi kerak emas.
+`CLAUDE_MODEL=opus` — eng kuchli model). Claude Pro/Max obunangiz ishlatiladi — OpenAI kaliti va balansi kerak emas.
 
 **Kompyuterda (bir marta):**
 
@@ -183,12 +183,12 @@ Kotiba, xulosa, rasm tavsifi, buxgalter va qidiruv **Claude** orqali ishlaydi (s
 2. Terminalda `claude` yozing → `/login` → **Claude account with subscription** ni tanlang → brauzerda kiring.
 3. Tekshirish: `claude auth status` → `"loggedIn": true, "authMethod": "claude.ai"`.
 4. `pip install -r requirements.txt` (yangi paket: `claude-agent-sdk`) va Anna'ni ishga tushiring.
-   Logda `AI ishlayapti: Claude (sonnet)` chiqsa — tayyor.
+   Logda `AI ishlayapti: Claude (opus)` chiqsa — tayyor.
 
 **Serverda (Render, Docker)** brauzer yo'q: kompyuterda `claude setup-token` ni ishga tushiring, u bergan
 uzoq muddatli tokenni server Environment'iga `CLAUDE_CODE_OAUTH_TOKEN` sifatida qo'ying (MAXFIY!).
 
-- Model: `sonnet` (tavsiya), `opus` (eng aqlli, obuna limiti tezroq tugaydi), `haiku` (eng tez).
+- Model: `opus` (standart, eng aqlli), `sonnet` (tezroq, limit sekinroq tugaydi), `haiku` (eng tez).
 - Obuna limiti tugasa yoki login eskirsa — `/health` va logda aytiladi, kotiba shablon matn bilan javob beradi.
 - Har javob alohida Claude Code jarayonida bajariladi (bir vaqtda `CLAUDE_MAX_PARALLEL=2`), shuning uchun
   javob OpenAI'dan 2-5 soniya sekinroq bo'lishi mumkin.

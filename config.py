@@ -131,7 +131,7 @@ BOT_SESSION = _path("anna_bot")
 # --- AI: claude (Claude Pro/Max obunangiz, `claude` login orqali — API kalit kerak emas) | openai ---
 AI_PROVIDER = _str("AI_PROVIDER", "claude").lower()
 # sonnet (aqlli + tez, tavsiya) | opus (eng aqlli, obuna limiti tezroq tugaydi) | haiku (eng tez) | to'liq model id
-CLAUDE_MODEL = _str("CLAUDE_MODEL", "sonnet")
+CLAUDE_MODEL = _str("CLAUDE_MODEL", "opus")
 CLAUDE_MAX_PARALLEL = max(1, _int("CLAUDE_MAX_PARALLEL", 2))  # bir vaqtda nechta Claude so'rovi (har biri jarayon)
 CLAUDE_TIMEOUT = max(30, _int("CLAUDE_TIMEOUT", 120))         # bitta javobni kutish (soniya)
 # Serverda (Render, Docker) terminal yo'q: kompyuterda `claude setup-token` bilan olingan tokenni

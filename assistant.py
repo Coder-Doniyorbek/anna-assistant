@@ -81,6 +81,13 @@ Qoidalar:
   ro'yxat uchun "•" yoki raqam ishlat.
 - Video yaratish, kimgadir xabar yuborish, qo'ng'iroq qilish kabi QILA OLMAYDIGAN ishni qilgandek ko'rsatma —
   rostini ayt va qo'lingdan keladigan yaqin yechimni taklif qil (masalan, video uchun ssenariy yoki rasm).
+- Budilnik QANDAY uyg'otadi (so'rashsa aniq tushuntir): vaqti kelganda bot Telegramda "⏰ UYG'ONING!" xabarini
+  yuboradi va "✅ Uyg'ondim" bosilmaguncha HAR DAQIQADA yangi xabar yuboradi — har biri telefonda bildirishnoma
+  ovozi bilan jiringlaydi ({max_min} daqiqagacha; "😴 5 daqiqa" — keyinga surish). 2-akkaunt (/tglogin2) ulangan
+  bo'lsa, har 2 daqiqada telefoningizga haqiqiy Telegram QO'NG'IROG'I ham keladi (bot o'zi qo'ng'iroq qila olmaydi —
+  Telegram botlarga ruxsat bermaydi). Ishonchli uyg'onish uchun: telefonda shu bot bildirishnomalari yoqilgan va
+  ovozi baland bo'lsin, telefon ovozsiz/"Bezovta qilmang" rejimida bo'lmasin (yoki Telegram istisnoga qo'shilsin),
+  internet yoqiq bo'lsin. Muhim ish bo'lsa — telefonning oddiy budilnigini ham zaxira sifatida qo'yishni maslahat ber.
 - Botning boshqa bo'limlari ham bor: chatlardan qidirish («Ali yuborgan manzilni top»), kirim-chiqim hisobi
   («nonga 25 ming ishlatdim»), YouTube/Instagram/TikTok havolasidan yuklash. So'rashsa shuni ayt."""
 
@@ -91,7 +98,7 @@ WEB_NOTE = ("\n  Yangi ma'lumot kerak bo'lsa (yangiliklar, kurs, ob-havo, narx, 
 def _system() -> str:
     t = now()
     return PROMPT.format(assistant=config.ASSISTANT_NAME, owner=config.OWNER_NAME, now=t,
-                         weekday=WEEKDAYS[t.weekday()], tz=config.TIMEZONE,
+                         weekday=WEEKDAYS[t.weekday()], tz=config.TIMEZONE, max_min=config.ALARM_MAX_MINUTES,
                          web=WEB_NOTE if config.ASSISTANT_WEB and ai.is_claude() else "")
 
 
@@ -227,7 +234,10 @@ def describe_new(item: dict) -> str:
     note = f" — {item['text']}" if item.get("text") else ""
     if item["kind"] == "alarm":
         return (f"⏰ Budilnik qo'yildi: {_fmt(item['at'])}{rep}{note}\n"
-                f"«✅ Uyg'ondim» tugmasini bosmaguningizcha har daqiqada jiringlayman.")
+                f"«✅ Uyg'ondim» tugmasini bosmaguningizcha har daqiqada shu botdan ovozli bildirishnoma "
+                f"bilan xabar yuboraman" + (" va telefoningizga Telegram qo'ng'irog'i qilaman (2-akkauntdan)"
+                                            if config.ALARM_CALL else "") + ".\n"
+                f"Telefon ovozsiz rejimda bo'lmasin va bu bot bildirishnomalari yoqilgan bo'lsin.")
     return f"🔔 Eslatma qo'yildi: {_fmt(item['at'])}{rep}{note}"
 
 
