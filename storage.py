@@ -377,6 +377,16 @@ async def set_runtime(**values) -> None:
     await _get_db().settings.update_one({"_id": "runtime"}, {"$set": values}, upsert=True)
 
 
+# ---------- ⏰ budilnik va eslatmalar (assistant.py) ----------
+async def get_alarms() -> list[dict]:
+    doc = await _get_db().settings.find_one({"_id": "alarms"}) or {}
+    return list(doc.get("items") or [])
+
+
+async def save_alarms(items: list[dict]) -> None:
+    await _get_db().settings.update_one({"_id": "alarms"}, {"$set": {"items": items}}, upsert=True)
+
+
 # ---------- shaxsiy buxgalter: kirim-chiqim yozuvlari ----------
 def _tx_out(doc: dict) -> dict:
     doc["id"] = str(doc.pop("_id"))

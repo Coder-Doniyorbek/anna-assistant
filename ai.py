@@ -78,7 +78,10 @@ def _transcript(history: list[dict]) -> str:
             + "\n\n---\nSuhbatdoshning oxirgi xabar(lar)iga javob yoz.")
 
 
-def _claude_options(system: str):
+WEB_TOOLS = ["WebSearch", "WebFetch"]
+
+
+def _claude_options(system: str, tools: list[str] | None = None):
     from claude_agent_sdk import ClaudeAgentOptions
 
     global _claude_cwd
@@ -86,19 +89,22 @@ def _claude_options(system: str):
         # Claude Code loyiha fayllarini (CLAUDE.md, .env) o'qimasligi uchun bo'sh papkada ishlaydi
         _claude_cwd = tempfile.mkdtemp(prefix="anna_claude_")
     fields = ClaudeAgentOptions.__dataclass_fields__
-    opts = {"system_prompt": system, "model": CLAUDE_MODEL, "max_turns": 1,
-            "allowed_tools": [], "cwd": _claude_cwd}
+    tools = list(tools or [])
+    # tools bo'sh — faqat matn javob; WEB_TOOLS — internetdan qidirib, sahifani o'qib javob beradi
+    opts = {"system_prompt": system, "model": CLAUDE_MODEL, "max_turns": 10 if tools else 1,
+            "allowed_tools": tools, "cwd": _claude_cwd}
     if "tools" in fields:
-        opts["tools"] = []             # hech qanday asbob (fayl, terminal, internet) — faqat matn javob
+        opts["tools"] = tools          # fayl va terminal asboblari hech qachon berilmaydi
     else:
-        opts["disallowed_tools"] = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch",
-                                    "Task", "NotebookEdit", "TodoWrite"]
+        opts["disallowed_tools"] = [t for t in ("Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch",
+                                                "WebSearch", "Task", "NotebookEdit", "TodoWrite") if t not in tools]
     if "setting_sources" in fields:
         opts["setting_sources"] = []   # foydalanuvchi/loyiha sozlamalari va CLAUDE.md yuklanmaydi
     return ClaudeAgentOptions(**opts)
 
 
-async def _claude_complete(system: str, prompt: str, image: tuple[bytes, str] | None = None) -> tuple[str, int]:
+async def _claude_complete(system: str, prompt: str, image: tuple[bytes, str] | None = None,
+                           tools: list[str] | None = None) -> tuple[str, int]:
     from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock, query
 
     global _claude_sem
@@ -121,7 +127,7 @@ async def _claude_complete(system: str, prompt: str, image: tuple[bytes, str] | 
     async def _run() -> tuple[str, int]:
         parts: list[str] = []
         final, tokens = "", 0
-        async for msg in query(prompt=stream_prompt, options=_claude_options(system)):
+        async for msg in query(prompt=stream_prompt, options=_claude_options(system, tools)):
             if isinstance(msg, AssistantMessage):
                 if getattr(msg, "error", None):
                     raise RuntimeError(f"Claude xatosi: {msg.error}")
@@ -136,16 +142,20 @@ async def _claude_complete(system: str, prompt: str, image: tuple[bytes, str] | 
         return (final or "".join(parts)).strip(), tokens
 
     async with _claude_sem:
-        return await asyncio.wait_for(_run(), timeout=CLAUDE_TIMEOUT)
+        # internetdan qidirish bir necha qadam bo'ladi — ko'proq vaqt beriladi
+        return await asyncio.wait_for(_run(), timeout=CLAUDE_TIMEOUT * (3 if tools else 1))
 
 
 async def complete(system: str, user: str | list[dict], *, max_tokens: int = 400, temperature: float = 0.0,
-                   json_mode: bool = False, image: tuple[bytes, str] | None = None) -> tuple[str, int]:
+                   json_mode: bool = False, image: tuple[bytes, str] | None = None,
+                   web: bool = False) -> tuple[str, int]:
     """Bitta AI so'rovi -> (matn, tokenlar). user: matn yoki suhbat tarixi [{'role','content'}].
-    image: (baytlar, mime) — rasm bilan birga. Xatoda istisno chiqaradi."""
+    image: (baytlar, mime) — rasm bilan birga. web: Claude kerak bo'lsa internetdan qidiradi.
+    Xatoda istisno chiqaradi."""
     if is_claude():
         prompt = _transcript(user) if isinstance(user, list) else user
-        return await _claude_complete(system + (_JSON_ONLY if json_mode else ""), prompt, image)
+        return await _claude_complete(system + (_JSON_ONLY if json_mode else ""), prompt, image,
+                                      WEB_TOOLS if web else None)
 
     if isinstance(user, list):
         messages = [{"role": "system", "content": system}, *user]
@@ -161,10 +171,11 @@ async def complete(system: str, user: str | list[dict], *, max_tokens: int = 400
     return (resp.choices[0].message.content or "").strip(), getattr(resp.usage, "total_tokens", 0) or 0
 
 
-async def chat_json(system: str, user: str | list[dict], *, max_tokens: int = 400,
-                    temperature: float = 0.0) -> tuple[dict, int]:
+async def chat_json(system: str, user: str | list[dict], *, max_tokens: int = 400, temperature: float = 0.0,
+                    image: tuple[bytes, str] | None = None, web: bool = False) -> tuple[dict, int]:
     """JSON javob -> (dict, tokenlar). JSON bo'lmasa ValueError."""
-    text, tokens = await complete(system, user, max_tokens=max_tokens, temperature=temperature, json_mode=True)
+    text, tokens = await complete(system, user, max_tokens=max_tokens, temperature=temperature, json_mode=True,
+                                  image=image, web=web)
     return parse_json(text), tokens
 
 

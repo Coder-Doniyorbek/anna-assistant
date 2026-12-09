@@ -136,6 +136,14 @@ CLAUDE_MAX_PARALLEL = max(1, _int("CLAUDE_MAX_PARALLEL", 2))  # bir vaqtda necht
 CLAUDE_TIMEOUT = max(30, _int("CLAUDE_TIMEOUT", 120))         # bitta javobni kutish (soniya)
 # Serverda (Render, Docker) terminal yo'q: kompyuterda `claude setup-token` bilan olingan tokenni
 # CLAUDE_CODE_OAUTH_TOKEN sifatida bering — Claude uni o'zi o'qiydi (MAXFIY!)
+# --- 🧠 Shaxsiy yordamchi (botga oddiy tilda topshiriq: savol, rasm, budilnik, eslatma) ---
+ASSISTANT_WEB = _bool("ASSISTANT_WEB", True)        # Claude kerak bo'lsa internetdan qidiradi
+# Rasm chizish: pollinations.ai. Bepul kalit (enter.pollinations.ai) bo'lsa — tezroq va cheklovsiz
+POLLINATIONS_KEY = _str("POLLINATIONS_KEY")
+ALARM_RING_SECONDS = max(30, _int("ALARM_RING_SECONDS", 60))    # budilnik har necha soniyada qayta jiringlaydi
+ALARM_CALL_SECONDS = max(60, _int("ALARM_CALL_SECONDS", 120))   # 2-akkauntdan qo'ng'iroq oralig'i
+ALARM_MAX_MINUTES = max(5, _int("ALARM_MAX_MINUTES", 30))       # shuncha vaqt javob bo'lmasa — to'xtaydi
+ALARM_CALL = _bool("ALARM_CALL", True)  # 2-akkaunt ulangan bo'lsa, budilnikda asosiy akkauntga qo'ng'iroq qiladi
 OPENAI_API_KEY = _str("OPENAI_API_KEY")
 OPENAI_MODEL = _str("OPENAI_MODEL", "gpt-4o-mini")
 OPENAI_TRANSCRIBE_MODEL = _str("OPENAI_TRANSCRIBE_MODEL", "whisper-1")  # ovozli xabarlar uchun

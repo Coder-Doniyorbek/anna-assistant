@@ -70,7 +70,7 @@ def test_generate_goes_through_claude(monkeypatch):
     import asyncio
     seen = {}
 
-    async def fake_claude(system, prompt, image=None):
+    async def fake_claude(system, prompt, image=None, tools=None):
         seen["system"], seen["prompt"] = system, prompt
         return '{"reply": "2*2 = 4.", "summary": "hisob", "urgent": false, "call_owner": false, "reply_to": 0}', 77
 
