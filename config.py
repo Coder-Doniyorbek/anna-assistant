@@ -177,6 +177,9 @@ BRIEFING_VOICE = _bool("BRIEFING_VOICE", False)   # ovozli ham yuborilsinmi (Voi
 # --- 🤝 Va'dalarni eslatish: "ertaga yuboraman" kabi yozsangiz — eslatma qo'yiladi (promises.py) ---
 PROMISES_ENABLED = _bool("PROMISES_ENABLED", True)
 
+# --- 📱 Telegram Mini App (webapp.py): server manzili + /app, masalan https://anna.example.uz/app ---
+WEBAPP_URL = _str("WEBAPP_URL")
+
 # --- Shaxsiy buxgalter (botga yozilgan/aytilgan kirim-chiqimlar) ---
 FINANCE_ENABLED = _bool("FINANCE_ENABLED", True)
 FINANCE_REPORT_TIME = _str("FINANCE_REPORT_TIME", "22:00")  # kunlik moliya hisoboti (Toshkent vaqti)

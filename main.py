@@ -27,6 +27,7 @@ import tg_login
 import userbot
 import voicelab
 import weekly
+import webapp
 import briefing
 from bio_updater import BioUpdater, validate_settings
 from presence import keep_online
@@ -104,9 +105,15 @@ log.addHandler(_StageTracker())
 
 
 async def _health_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """Hosting health-check uchun: har qanday so'rovga «200 OK» + joriy bosqich va oxirgi xato."""
+    """Hosting health-check uchun: har qanday so'rovga «200 OK» + joriy bosqich va oxirgi xato.
+    /app va /api/* — 📱 Telegram Mini App (webapp.py)."""
     try:
-        await asyncio.wait_for(reader.read(1024), timeout=5)
+        req = await webapp.read_request(reader)
+        if req and webapp.handles(req[1]):
+            method, path, headers, body_in = req
+            writer.write(await webapp.handle(method, path, headers, body_in, control_bot.is_allowed))
+            await writer.drain()
+            return
         body = f"OK\nBosqich: {STATUS['stage']}\nXotira: {health.memory_note()}\n"
         if STATUS["error"]:
             body += f"Oxirgi xato: {STATUS['error']}\n"

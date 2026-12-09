@@ -1777,6 +1777,23 @@ async def set_commands(bot: TelegramClient, owner_id: int) -> None:
             await bot(SetBotCommandsRequest(scope=BotCommandScopeDefault(), lang_code="", commands=commands))
         except Exception as e2:
             log.warning("Bot menyusi o'rnatilmadi (%s)", type(e2).__name__)
+    await set_webapp_button(bot, owner_id)
+
+
+async def set_webapp_button(bot: TelegramClient, owner_id: int) -> None:
+    """📱 Chat pastidagi «Menu» tugmasi Mini App'ni ochadi (faqat egasiga). WEBAPP_URL bo'sh bo'lsa — oddiy menyu."""
+    from telethon.tl.functions.bots import SetBotMenuButtonRequest
+    from telethon.tl.types import BotMenuButton, BotMenuButtonCommands
+
+    try:
+        user = await bot.get_input_entity(owner_id)
+        button = (BotMenuButton(text=f"📱 {config.ASSISTANT_NAME}", url=config.WEBAPP_URL)
+                  if config.WEBAPP_URL else BotMenuButtonCommands())
+        await bot(SetBotMenuButtonRequest(user_id=user, button=button))
+        if config.WEBAPP_URL:
+            log.info("Mini App tugmasi o'rnatildi: %s", config.WEBAPP_URL)
+    except Exception as e:
+        log.warning("Mini App tugmasi o'rnatilmadi (%s: %s)", type(e).__name__, e)
 
 
 # ---------- boshqaruv paneli (tugmalar) ----------

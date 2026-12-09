@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Anna panel</title>
+<meta name="claude:search" content="Telegram Mini App: Anna yordamchisining boshqaruv paneli. Rejimni almashtirish, bugungi statistika, eslatma va budilniklar ro'yxati, ertalabki brifing. Telegram mavzusidagi ranglarda, pastda uchta bo'limli tab paneli.">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+/* VOICE everyday, shaxsiy yordamchi paneli
+   IDEA Telegram'ning o'z sozlamalar ekranlari: guruhlangan kartalar, ro'yxat qatorlari
+   PICTURE katta "holat" kartasi: Anna hozir nima qilayotgani + 3 rejimli tanlagich
+   COLOUR Telegram mavzusi (bg, secondary bg, button) + yashil/qizil holat nuqtalari
+   TYPE tizim shrifti (Telegram bilan bir xil)
+   LAYOUT bitta ustun, pastda 3 ta tab; telefon uchun */
+:root{--bg:var(--tg-theme-secondary-bg-color,#efeff4);--card:var(--tg-theme-section-bg-color,var(--tg-theme-bg-color,#fff));--ink:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#8a8a8f);--acc:var(--tg-theme-button-color,#2f80ed);--acc-ink:var(--tg-theme-button-text-color,#fff);--link:var(--tg-theme-link-color,#2f80ed);--sep:color-mix(in srgb,var(--hint) 22%,transparent);--ok:#34c759;--bad:#ff3b30;--warn:#ff9500}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+main{padding:12px 16px calc(84px + env(safe-area-inset-bottom,0px));max-width:640px;margin:0 auto}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+.head{display:flex;align-items:center;gap:12px;padding:6px 2px 14px}
+.ava{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#ff8ab3,#a66bff);display:grid;place-items:center;color:#fff;font-weight:700;font-size:22px;flex:none}
+.head h1{font-size:22px;line-height:1.1;margin:0;letter-spacing:-.01em}
+.head p{margin:2px 0 0;color:var(--hint);font-size:14px}
+.status{display:flex;gap:14px;align-items:center}
+.ring{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-size:28px;flex:none;transition:background .3s}
+.status h2{margin:0;font-size:19px;line-height:1.2}
+.status p{margin:4px 0 0;color:var(--hint);font-size:14px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:16px;background:var(--bg);padding:4px;border-radius:12px}
+.seg button{border:0;background:transparent;color:var(--ink);font:600 14px/1 inherit;font-family:inherit;padding:12px 4px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--acc);color:var(--acc-ink)}
+.label{font-size:13px;color:var(--hint);margin:18px 4px 8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.grid .card{margin:0}
+.num{font-size:30px;font-weight:700;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.num small{font-size:15px;color:var(--hint);font-weight:500}
+.cap{color:var(--hint);font-size:14px;margin-top:2px}
+.bar{height:6px;border-radius:3px;background:var(--bg);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--sep)}
+.row:last-child{border-bottom:0}
+.row .t{flex:1}
+.row .s{color:var(--hint);font-size:14px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.list .card{padding:4px 16px}
+.rem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--sep)}
+.rem:last-child{border-bottom:0}
+.time{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;white-space:nowrap}
+.rem .txt{overflow-wrap:anywhere}
+.rem .meta{color:var(--hint);font-size:13px}
+.x{border:0;background:var(--bg);color:var(--bad);width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer}
+.day{font-weight:600;font-size:14px;color:var(--hint);margin:14px 4px 6px}
+form .f{display:grid;gap:6px;margin-bottom:12px}
+form label{font-size:14px;color:var(--hint)}
+input[type=text],input[type=datetime-local]{width:100%;font:16px inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--sep);border-radius:10px;padding:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.chip{border:1px solid var(--sep);background:transparent;color:var(--link);border-radius:18px;padding:8px 12px;font:14px inherit;font-family:inherit;cursor:pointer}
+.chip.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.btn{width:100%;border:0;background:var(--acc);color:var(--acc-ink);font:600 16px inherit;font-family:inherit;padding:14px;border-radius:12px;cursor:pointer}
+.btn:disabled{opacity:.5}
+.empty{color:var(--hint);text-align:center;padding:22px 8px}
+.brief{white-space:pre-wrap;line-height:1.55}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border-top:1px solid var(--sep);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+.tabs button{border:0;background:none;color:var(--hint);font:12px inherit;font-family:inherit;display:grid;gap:2px;justify-items:center;padding:6px 0;cursor:pointer}
+.tabs button b{font-size:22px;font-weight:400;line-height:1}
+.tabs button.on{color:var(--acc)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--card);padding:12px 14px;border-radius:12px;font-size:14px;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none}
+.toast.show{opacity:1;transform:none}
+.skel{color:var(--hint);text-align:center;padding:60px 0}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="head">
+    <div class="ava">A</div>
+    <div><h1 id="title">Anna</h1><p id="sub">Yuklanmoqda…</p></div>
+  </div>
+
+  <div id="err" class="card empty" hidden></div>
+
+  <section id="tab-home" hidden>
+    <div class="card">
+      <div class="status">
+        <div class="ring" id="ring">🤖</div>
+        <div><h2 id="st-h">—</h2><p id="st-p"></p></div>
+      </div>
+      <div class="seg" id="seg">
+        <button data-m="auto">Avto</button>
+        <button data-m="on">Doim</button>
+        <button data-m="off">O'chiq</button>
+      </div>
+    </div>
+
+    <div class="label">Bugun</div>
+    <div class="grid">
+      <div class="card"><div class="num" id="n-people">0</div><div class="cap">kishi yozdi</div></div>
+      <div class="card"><div class="num" id="n-msg">0</div><div class="cap">xabar</div></div>
+      <div class="card"><div class="num" id="n-ai">0</div><div class="cap">AI javob</div><div class="bar"><i id="ai-bar" style="width:0"></i></div></div>
+      <div class="card"><div class="num" id="n-urgent">0</div><div class="cap" id="c-urgent">muhim xabar</div></div>
+    </div>
+
+    <div class="label">Xizmatlar</div>
+    <div class="card list" id="services" style="padding:4px 16px"></div>
+    <div class="label" id="rules"></div>
+  </section>
+
+  <section id="tab-rem" hidden>
+    <div class="card">
+      <form id="form">
+        <div class="chips" id="kind">
+          <button type="button" class="chip on" data-k="reminder">🔔 Eslatma</button>
+          <button type="button" class="chip" data-k="alarm">⏰ Budilnik</button>
+          <button type="button" class="chip" id="daily">🔁 Har kuni</button>
+        </div>
+        <div class="f"><label for="r-text">Nima haqida?</label><input type="text" id="r-text" maxlength="300" placeholder="Masalan: Alisherga qo'ng'iroq qilish"></div>
+        <div class="f"><label for="r-at">Qachon?</label><input type="datetime-local" id="r-at"></div>
+        <div class="chips" id="quick">
+          <button type="button" class="chip" data-q="30">+30 daqiqa</button>
+          <button type="button" class="chip" data-q="60">+1 soat</button>
+          <button type="button" class="chip" data-q="t9">Ertaga 09:00</button>
+          <button type="button" class="chip" data-q="e19">Bugun 19:00</button>
+        </div>
+        <button class="btn" id="add">Qo'shish</button>
+      </form>
+    </div>
+    <div id="rem-list"></div>
+  </section>
+
+  <section id="tab-brief" hidden>
+    <div class="card"><div class="brief" id="brief">Yuklanmoqda…</div></div>
+    <div class="label" id="brief-note"></div>
+  </section>
+</main>
+
+<nav class="tabs" id="tabs" hidden>
+  <button data-t="home" class="on"><b>🏠</b>Asosiy</button>
+  <button data-t="rem"><b>🔔</b>Eslatmalar</button>
+  <button data-t="brief"><b>🌅</b>Brifing</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const tg = window.Telegram?.WebApp;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const haptic = t => { try { tg?.HapticFeedback?.notificationOccurred(t); } catch (e) {} };
+const tap = () => { try { tg?.HapticFeedback?.selectionChanged(); } catch (e) {} };
+let state = null, kind = "reminder", daily = false, briefLoaded = false;
+
+const MODES = {
+  auto: {icon: "🤖", bg: "#e3f0ff", h: "Avtomatik rejim", p: m => `Siz ${m} daqiqa jim bo'lsangiz yoki kalendarda band bo'lsangiz — Anna javob beradi`},
+  on:   {icon: "💬", bg: "#e2f7e8", h: "Anna doim javob beradi", p: () => "Siz online bo'lsangiz ham hammaga javob yozadi"},
+  off:  {icon: "😴", bg: "#ffe6e4", h: "Anna dam olyapti", p: () => "Hech kimga javob bermaydi — xabarlarni faqat sizga yetkazadi"},
+};
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+async function call(path, body) {
+  const r = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: {"X-Init-Data": tg?.initData || "", "Content-Type": "application/json"},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({error: "server javob bermadi"}));
+  if (!r.ok) throw new Error(data.error || "xato");
+  return data;
+}
+
+function pad(n) { return String(n).padStart(2, "0"); }
+function hm(ts) { const d = new Date(ts * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function dayName(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  const a = new Date(d.getFullYear(), d.getMonth(), d.getDate()), b = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((a - b) / 86400000);
+  const months = ["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"];
+  return diff === 0 ? "Bugun" : diff === 1 ? "Ertaga" : `${d.getDate()}-${months[d.getMonth()]}`;
+}
+function localInput(d) { return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+
+function renderMode() {
+  const m = MODES[state.mode] || MODES.auto;
+  $("ring").textContent = m.icon;
+  $("ring").style.background = m.bg;
+  $("st-h").textContent = m.h;
+  $("st-p").textContent = m.p(state.rules.active_minutes);
+  document.querySelectorAll("#seg button").forEach(b => b.classList.toggle("on", b.dataset.m === state.mode));
+}
+
+function render() {
+  $("title").textContent = state.assistant;
+  const allOk = state.services.every(s => s.ok || s.name === "Instagram" || s.name === "Kalendar");
+  $("sub").textContent = allOk ? "Ishlayapti · " + state.services[0].note : "Diqqat: ba'zi xizmatlar ishlamayapti";
+  renderMode();
+  const t = state.today;
+  $("n-people").textContent = t.people;
+  $("n-msg").textContent = t.messages;
+  $("n-ai").innerHTML = esc(t.ai) + (t.ai_limit ? ` <small>/ ${esc(t.ai_limit)}</small>` : "");
+  $("ai-bar").style.width = t.ai_limit ? Math.min(100, t.ai / t.ai_limit * 100) + "%" : "0";
+  $("n-urgent").textContent = t.urgent;
+  $("c-urgent").textContent = t.calls ? `muhim · ${t.calls} marta so'rashdi` : "muhim xabar";
+  $("services").innerHTML = state.services.map(s =>
+    `<div class="row"><span class="dot" style="background:${s.ok ? "var(--ok)" : "var(--hint)"}"></span>` +
+    `<span class="t">${esc(s.name)}</span><span class="s">${esc(s.note)}</span></div>`).join("") +
+    `<div class="row"><span class="dot" style="background:var(--acc)"></span><span class="t">Server xotirasi</span><span class="s">${esc(state.memory)}</span></div>`;
+  $("rules").textContent = `Siz biror chatga yozsangiz, Anna u yerda ${state.rules.takeover_minutes} daqiqa jim turadi. Brifing har kuni ${state.rules.briefing_time} da keladi.`;
+  renderReminders();
+}
+
+function renderReminders() {
+  const items = [...state.reminders].sort((a, b) => a.at - b.at);
+  if (!items.length) { $("rem-list").innerHTML = `<div class="card empty">Hozircha eslatma yo'q.<br>Yuqoridan qo'shing yoki chatda «ertaga yuboraman» deb yozing — Anna o'zi eslatadi.</div>`; return; }
+  let html = "", last = "";
+  for (const a of items) {
+    const day = dayName(a.at);
+    if (day !== last) { if (last) html += "</div>"; html += `<div class="day">${esc(day)}</div><div class="card list">`; last = day; }
+    const icon = a.kind === "alarm" ? "⏰" : a.text.startsWith("🤝") ? "" : "🔔";
+    const meta = [a.kind === "alarm" ? "Budilnik" : a.text.startsWith("🤝") ? "Va'da" : "Eslatma", a.repeat === "daily" ? "har kuni" : ""].filter(Boolean).join(" · ");
+    html += `<div class="rem"><div class="time">${esc(hm(a.at))}</div><div><div class="txt">${esc(icon ? icon + " " : "")}${esc(a.text || (a.kind === "alarm" ? "Uyg'onish" : "Eslatma"))}</div><div class="meta">${esc(meta)}</div></div>` +
+      `<button class="x" data-del="${esc(a.id)}" aria-label="O'chirish">✕</button></div>`;
+  }
+  $("rem-list").innerHTML = html + "</div>";
+}
+
+async function load() {
+  try {
+    state = await call("/api/state");
+    $("err").hidden = true;
+    document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-" + current);
+    $("tabs").hidden = false;
+    render();
+  } catch (e) {
+    $("sub").textContent = "Ulanib bo'lmadi";
+    $("err").hidden = false;
+    $("err").textContent = tg?.initData ? "Xato: " + e.message : "Bu panel faqat Telegram ichida, Anna botidagi «Menu» tugmasi orqali ochiladi.";
+  }
+}
+
+let current = "home";
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tap(); current = b.dataset.t;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section").forEach(s => s.hidden = s.id !== "tab-" + current);
+  if (current === "brief" && !briefLoaded) loadBrief();
+  window.scrollTo(0, 0);
+});
+
+$("seg").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b || b.dataset.m === state.mode) return;
+  const prev = state.mode; state.mode = b.dataset.m; renderMode(); tap();
+  try { await call("/api/mode", {mode: state.mode}); haptic("success"); toast("Rejim o'zgardi: " + MODES[state.mode].h); }
+  catch (err) { state.mode = prev; renderMode(); haptic("error"); toast("Xato: " + err.message); }
+});
+
+$("kind").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; tap();
+  if (b.id === "daily") { daily = !daily; b.classList.toggle("on", daily); return; }
+  kind = b.dataset.k;
+  document.querySelectorAll("#kind [data-k]").forEach(x => x.classList.toggle("on", x === b));
+  $("r-text").placeholder = kind === "alarm" ? "Ixtiyoriy: masalan «Darsga turish»" : "Masalan: Alisherga qo'ng'iroq qilish";
+});
+
+$("quick").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; tap();
+  const q = b.dataset.q, d = new Date();
+  if (q === "t9") { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); }
+  else if (q === "e19") { d.setHours(19, 0, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1); }
+  else d.setMinutes(d.getMinutes() + Number(q));
+  $("r-at").value = localInput(d);
+});
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const at = $("r-at").value, text = $("r-text").value.trim();
+  if (!at) { haptic("error"); toast("Vaqtni tanlang"); return; }
+  if (kind === "reminder" && !text) { haptic("error"); toast("Eslatma matnini yozing"); return; }
+  $("add").disabled = true;
+  try {
+    await call("/api/reminders", {kind, text, at, repeat: daily ? "daily" : "once"});
+    haptic("success"); toast(kind === "alarm" ? "⏰ Budilnik qo'yildi" : "🔔 Eslatma qo'yildi");
+    $("r-text").value = ""; $("r-at").value = "";
+    await load();
+  } catch (err) { haptic("error"); toast("Xato: " + err.message); }
+  $("add").disabled = false;
+});
+
+$("rem-list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  const go = () => call("/api/reminders/delete", {id: b.dataset.del})
+    .then(() => { haptic("success"); toast("🗑 O'chirildi"); return load(); })
+    .catch(err => { haptic("error"); toast("Xato: " + err.message); });
+  if (tg?.showConfirm) tg.showConfirm("Shu eslatmani o'chiraymi?", ok => ok && go()); else if (confirm("O'chiraymi?")) go();
+});
+
+async function loadBrief() {
+  try {
+    const r = await call("/api/briefing");
+    $("brief").innerHTML = r.html;   // serverda yig'ilgan, qiymatlar u yerda escape qilingan
+    $("brief-note").textContent = `Bu brifing har kuni ${state?.rules.briefing_time || "07:00"} da botga o'zi keladi.`;
+    briefLoaded = true;
+  } catch (e) { $("brief").textContent = "Yuklab bo'lmadi: " + e.message; }
+}
+
+tg?.ready(); tg?.expand();
+try { tg?.setHeaderColor?.("secondary_bg_color"); tg?.setBackgroundColor?.("secondary_bg_color"); } catch (e) {}
+load();
+setInterval(() => { if (!document.hidden && current === "home") load(); }, 30000);
+}
+</script>
+</body>
+</html>
