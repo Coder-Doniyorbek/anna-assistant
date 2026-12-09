@@ -49,8 +49,9 @@ def should_alert(reason: str, chat_id: int) -> bool:
 
 async def owner_ok() -> tuple[bool, str | None]:
     """Egasining o'z so'rovlari (xulosa) uchun — faqat kunlik umumiy limit tekshiriladi."""
-    if not config.OPENAI_API_KEY:
-        return False, "OPENAI_API_KEY yo'q"
+    import ai
+    if not ai.enabled():
+        return False, "AI sozlanmagan (OPENAI_API_KEY yo'q)"
     try:
         st = await storage.get_stats()
     except Exception:

@@ -63,6 +63,49 @@ def _bool(name: str, default: bool) -> bool:
     return raw in ("1", "true", "yes", "on", "ha")
 
 
+def _read_mb(path: str) -> float | None:
+    """cgroup faylidan baytlarni MB qilib o'qiydi. «max» yoki juda katta son (cheklov yo'q) — None."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read().strip()
+    except OSError:
+        return None
+    if not raw.isdigit():
+        return None             # cgroup v2: «max» — cheklov yo'q
+    mb = int(raw) / 1048576
+    return mb if 0 < mb < 1 << 30 else None   # cgroup v1: cheklovsizda ~8 EB qaytaradi
+
+
+def server_ram_mb() -> float | None:
+    """Serverning (konteynerning) xotira chegarasi, MB. Docker/cgroup cheklovi bo'lmasa — mashinaning
+    umumiy RAM'i (/proc/meminfo). Aniqlanmasa (Windows) — None."""
+    for path in ("/sys/fs/cgroup/memory.max",                       # cgroup v2
+                 "/sys/fs/cgroup/memory/memory.limit_in_bytes"):    # cgroup v1
+        mb = _read_mb(path)
+        if mb:
+            return mb
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    return int(line.split()[1]) / 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+# 🧠 Xotira profili: server xotirasi katta bo'lsa (>= 1.5 GB) — cheklovlar standartda kengroq.
+# MEMORY_PROFILE=big|small bilan qo'lda tanlash mumkin; har bir sozlamani .env da alohida berish ham ustun turadi.
+_profile = _str("MEMORY_PROFILE").lower()
+SERVER_RAM_MB = server_ram_mb()
+BIG_MEMORY = _profile == "big" or (_profile != "small" and (SERVER_RAM_MB or 0) >= 1536)
+
+
+def _mem(small: int, big: int) -> int:
+    """Xotira profiliga qarab standart qiymat: kichik server (512 MB) yoki katta server."""
+    return big if BIG_MEMORY else small
+
+
 def require(*names: str) -> None:
     """Berilgan sozlamalar to'ldirilganini tekshiradi (qiymatlarini chiqarmaydi)."""
     missing = [n for n in names if not _str(n)]
@@ -85,6 +128,22 @@ OWNER_ID = _int("OWNER_ID", 0)
 # --- Nazorat boti va AI (faqat main.py / kotiba rejimi uchun) ---
 BOT_TOKEN = _str("BOT_TOKEN")
 BOT_SESSION = _path("anna_bot")
+# --- AI: claude (Claude Pro/Max obunangiz, `claude` login orqali — API kalit kerak emas) | openai ---
+AI_PROVIDER = _str("AI_PROVIDER", "claude").lower()
+# sonnet (aqlli + tez, tavsiya) | opus (eng aqlli, obuna limiti tezroq tugaydi) | haiku (eng tez) | to'liq model id
+CLAUDE_MODEL = _str("CLAUDE_MODEL", "opus")
+CLAUDE_MAX_PARALLEL = max(1, _int("CLAUDE_MAX_PARALLEL", 2))  # bir vaqtda nechta Claude so'rovi (har biri jarayon)
+CLAUDE_TIMEOUT = max(30, _int("CLAUDE_TIMEOUT", 120))         # bitta javobni kutish (soniya)
+# Serverda (Render, Docker) terminal yo'q: kompyuterda `claude setup-token` bilan olingan tokenni
+# CLAUDE_CODE_OAUTH_TOKEN sifatida bering — Claude uni o'zi o'qiydi (MAXFIY!)
+# --- 🧠 Shaxsiy yordamchi (botga oddiy tilda topshiriq: savol, rasm, budilnik, eslatma) ---
+ASSISTANT_WEB = _bool("ASSISTANT_WEB", True)        # Claude kerak bo'lsa internetdan qidiradi
+# Rasm chizish: pollinations.ai. Bepul kalit (enter.pollinations.ai) bo'lsa — tezroq va cheklovsiz
+POLLINATIONS_KEY = _str("POLLINATIONS_KEY")
+ALARM_RING_SECONDS = max(30, _int("ALARM_RING_SECONDS", 60))    # budilnik har necha soniyada qayta jiringlaydi
+ALARM_CALL_SECONDS = max(60, _int("ALARM_CALL_SECONDS", 120))   # 2-akkauntdan qo'ng'iroq oralig'i
+ALARM_MAX_MINUTES = max(5, _int("ALARM_MAX_MINUTES", 30))       # shuncha vaqt javob bo'lmasa — to'xtaydi
+ALARM_CALL = _bool("ALARM_CALL", True)  # 2-akkaunt ulangan bo'lsa, budilnikda asosiy akkauntga qo'ng'iroq qiladi
 OPENAI_API_KEY = _str("OPENAI_API_KEY")
 OPENAI_MODEL = _str("OPENAI_MODEL", "gpt-4o-mini")
 OPENAI_TRANSCRIBE_MODEL = _str("OPENAI_TRANSCRIBE_MODEL", "whisper-1")  # ovozli xabarlar uchun
@@ -139,17 +198,17 @@ REPLY_DELAY_SECONDS = _float("REPLY_DELAY_SECONDS", 3)
 REPLY_QUOTE = _bool("REPLY_QUOTE", True)
 # «📩 Yangi xabar» bildirishnomalari (botdan: /yangixabar on|off). SHOSHILINCH va chaqiruv doim keladi
 NEW_MSG_ALERTS = _bool("NEW_MSG_ALERTS", True)
-MAX_MEDIA_MB = _int("MAX_MEDIA_MB", 50)  # bundan katta media yuklab olinmaydi (egasiga ham yuborilmaydi)
+MAX_MEDIA_MB = _int("MAX_MEDIA_MB", _mem(50, 200))  # bundan katta media yuklab olinmaydi (egasiga ham yuborilmaydi)
 SAVE_MAX_MB = _int("SAVE_MAX_MB", 2000)  # havola orqali saqlashda (/save) eng katta fayl hajmi
 # --- Chat arxivi: suhbatdosh yozishmani o'chirsa ham, bot orqali HTML qilib qayta olish ---
 ARCHIVE_ENABLED = _bool("ARCHIVE_ENABLED", True)      # barcha shaxsiy chatlar (istisnodagilar ham) saqlanadi
 ARCHIVE_GROUPS = _bool("ARCHIVE_GROUPS", False)       # guruhlar ham (standart o'chiq — xabar ko'p bo'ladi)
 ARCHIVE_ALERTS = _bool("ARCHIVE_ALERTS", True)        # xabar o'chirilsa — botga ogohlantirish
-ARCHIVE_MEDIA_MAX_KB = _int("ARCHIVE_MEDIA_MAX_KB", 512)  # rasm/ovozli xabar shu hajmgacha arxivga (0 = yo'q)
-ARCHIVE_EXPORT_LIMIT = _int("ARCHIVE_EXPORT_LIMIT", 5000)  # HTML da chatning oxirgi nechta xabari
+ARCHIVE_MEDIA_MAX_KB = _int("ARCHIVE_MEDIA_MAX_KB", _mem(512, 1024))  # rasm/ovozli xabar shu hajmgacha arxivga (0 = yo'q)
+ARCHIVE_EXPORT_LIMIT = _int("ARCHIVE_EXPORT_LIMIT", _mem(5000, 20000))  # HTML da chatning oxirgi nechta xabari
 # Chat tarixini olganda arxivda yo'q rasm/ovozli/video-xabarlar Telegram'dan shu hajmgacha (KB) yuklab olinadi
 # va HTML ichida ko'rinadi (0 = yo'q). Kattaroq rasmning kichikroq nusxasi olinadi
-EXPORT_MEDIA_MAX_KB = _int("EXPORT_MEDIA_MAX_KB", 2048)
+EXPORT_MEDIA_MAX_KB = _int("EXPORT_MEDIA_MAX_KB", _mem(2048, 4096))
 # Ishga tushganda mavjud chatlardan ham nusxa: birinchi marta har chatdan shuncha oxirgi xabar (0 = yo'q)
 ARCHIVE_SYNC_LIMIT = _int("ARCHIVE_SYNC_LIMIT", 1000)
 # --- Google Drive: chat arxivi Drive papkasiga HTML fayl bo'lib yuklanadi (har chatga bitta fayl) ---
@@ -181,7 +240,11 @@ IG_DRIVE = _bool("IG_DRIVE", True)       # Instagram arxivi Google Drive'ga HTML
 IG_MEDIA_ENABLED = _bool("IG_MEDIA_ENABLED", False)
 IG_MEDIA_MAX_KB = _int("IG_MEDIA_MAX_KB", 3072)        # bazadagi nusxa (MongoDB hujjati 16 MB gacha)
 IG_MEDIA_DRIVE_MAX_MB = _int("IG_MEDIA_DRIVE_MAX_MB", 100)   # Drive'ga shu hajmgacha
-IG_HTML_MEDIA_MB = _int("IG_HTML_MEDIA_MB", 40)        # bitta HTML faylga joylanadigan media hajmi
+IG_HTML_MEDIA_MB = _int("IG_HTML_MEDIA_MB", _mem(40, 150))        # bitta HTML faylga joylanadigan media hajmi
+
+# Sovuq arxiv (cold.py): shu kundan eski xabarlar RAM'dan Drive'ga ko'chiriladi. 0 = hammasi RAM'da
+# (xotira ko'p serverda — qidiruv va eksport tezroq, Drive'dan qayta yuklanmaydi)
+HOT_DAYS = max(0, _int("HOT_DAYS", _mem(30, 180)))
 
 # --- ▶️ YouTube'dan yuklash (youtube.py): havolani botga tashlang -> sifatni tanlaysiz ---
 YT_ENABLED = _bool("YT_ENABLED", True)
@@ -190,11 +253,17 @@ YT_COOKIES = _path(_str("YT_COOKIES")) if _str("YT_COOKIES") else ""   # ixtiyor
 # Fayl o'rniga: cookies.txt ning base64 ko'rinishi (Render Environment'ga bitta qator bo'lib qo'yiladi)
 YT_COOKIES_B64 = _str("YT_COOKIES_B64")
 YT_PROXY = _str("YT_PROXY")                 # ixtiyoriy: http://user:pass@host:port
+# --- 🎵 TikTok'dan yuklash (tiktok.py): havolani botga tashlang -> video suv belgisiz keladi ---
+TT_ENABLED = _bool("TT_ENABLED", True)
+TT_PROXY = _str("TT_PROXY") or YT_PROXY   # ixtiyoriy: TikTok server IP'sini bloklasa
 # ☁️ Server xotirasi kam bo'lsa (Render 512 MB): YouTube GitHub Actions'da yuklanadi (yt_remote.py, yt_worker.py).
 # Token — GitHub → Settings → Developer settings → Fine-grained tokens, faqat shu repo, «Actions: Read and write»
 YT_GITHUB_TOKEN = _str("YT_GITHUB_TOKEN")                                  # maxfiy!
 YT_GITHUB_REPO = _str("YT_GITHUB_REPO", "Xusanbek0039/anna_assistant_robot")
 YT_GITHUB_REF = _str("YT_GITHUB_REF", "main")
+# Token bo'lsa ham, katta xotirali serverda YouTube to'g'ridan-to'g'ri serverda yuklanadi (tezroq).
+# YT_REMOTE=true — baribir GitHub Actions orqali
+YT_REMOTE = _bool("YT_REMOTE", not BIG_MEMORY)
 
 
 # --- Haftalik chat hisoboti ---

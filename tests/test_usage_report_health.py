@@ -233,3 +233,58 @@ def test_redact_secrets(monkeypatch):
 
 def test_today_key_format():
     assert len(storage.today_key()) == 10
+
+
+def _fake_files(monkeypatch, files):
+    real_open = open
+
+    def fake(f, *a, **kw):
+        if f in files:
+            import io
+            return io.StringIO(files[f])
+        if isinstance(f, str) and (f.startswith("/sys/") or f.startswith("/proc/")):
+            raise OSError("yo'q")
+        return real_open(f, *a, **kw)
+    monkeypatch.setattr("builtins.open", fake)
+
+
+def test_memory_limit_from_cgroup_v2(monkeypatch):
+    _fake_files(monkeypatch, {"/sys/fs/cgroup/memory.max": "2147483648\n",
+                              "/proc/self/status": "VmRSS:\t   524288 kB\n"})
+    assert health.memory_limit_mb() == 2048.0
+    assert health.memory_warn_mb() == 2048.0 * 0.8
+    assert health.memory_note() == "512 MB / 2048 MB (25%)"
+
+
+def test_memory_limit_unlimited_cgroup_falls_back_to_meminfo(monkeypatch):
+    _fake_files(monkeypatch, {"/sys/fs/cgroup/memory.max": "max\n",
+                              "/sys/fs/cgroup/memory/memory.limit_in_bytes": "9223372036854771712\n",
+                              "/proc/meminfo": "MemTotal:        4194304 kB\nMemFree: 1 kB\n"})
+    assert health.memory_limit_mb() == 4096.0
+
+
+def test_memory_limit_unknown_keeps_default_warn(monkeypatch):
+    _fake_files(monkeypatch, {})
+    assert health.memory_limit_mb() is None
+    assert health.memory_warn_mb() == health.MEMORY_WARN_MB
+
+
+def test_memory_profile_big_on_2gb_server(monkeypatch):
+    """2 GB serverda «katta xotira» profili: cheklovlar kengayadi, YouTube serverning o'zida."""
+    import importlib
+    import config
+    _fake_files(monkeypatch, {"/sys/fs/cgroup/memory.max": str(2048 * 1048576)})
+    for name in ("MEMORY_PROFILE", "MAX_MEDIA_MB", "IG_HTML_MEDIA_MB", "HOT_DAYS", "YT_REMOTE"):
+        monkeypatch.delenv(name, raising=False)
+    try:
+        importlib.reload(config)
+        assert config.BIG_MEMORY and config.SERVER_RAM_MB == 2048.0
+        assert config.MAX_MEDIA_MB == 200 and config.IG_HTML_MEDIA_MB == 150 and config.HOT_DAYS == 180
+        assert config.YT_REMOTE is False
+        monkeypatch.setenv("IG_HTML_MEDIA_MB", "20")          # qo'lda berilgani ustun
+        monkeypatch.setenv("MEMORY_PROFILE", "small")
+        importlib.reload(config)
+        assert not config.BIG_MEMORY and config.IG_HTML_MEDIA_MB == 20 and config.MAX_MEDIA_MB == 50
+    finally:
+        monkeypatch.undo()
+        importlib.reload(config)

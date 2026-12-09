@@ -14,6 +14,7 @@ from telethon.tl import types
 
 import ai
 import archive
+import assistant
 import availability
 import backup
 import bio_updater
@@ -35,6 +36,7 @@ import storage
 import tg_login
 import voicelab
 import weekly
+import tiktok
 import youtube
 import yt_look
 import yt_remote
@@ -55,13 +57,22 @@ HELP = (
     "<b>Hisobot va nazorat</b>\n"
     "/report — bugungi hisobot (har kuni kechqurun avtomatik ham keladi)\n"
     "/usage — bugungi AI sarfi va limitlar\n"
-    "/health — baza (Drive), OpenAI, Telegram holati\n\n"
+    "/health — baza (Drive), AI (Claude), Telegram holati\n"
+    "/xotira — server xotirasi: qancha ishlatilyapti va jami qancha bor\n\n"
     "<b>Saqlash</b>\n"
     "/save &lt;havola&gt; — kanal/guruh xabaridagi mediani Saqlangan xabarlaringizga joylaydi. "
     "Havolaning o'zini yuborsangiz ham bo'ladi (akkauntingiz o'sha kanal a'zosi bo'lishi kerak)\n"
     "/save @botnomi [5] — bot/odam chatidagi oxirgi media (yuklab olish yopilgan bo'lsa ham)\n"
     "<code>.saqla</code> — istalgan chatda kerakli xabarga reply qilib yozing: media Saqlangan "
     "xabarlarga tushadi, buyruq o'chadi\n\n"
+    "<b>🧠 Shaxsiy yordamchi (Claude)</b>\n"
+    "Botga oddiy yozing yoki ayting — Claude chatidagidek bajaradi: savolga javob (kerak bo'lsa internetdan "
+    "qidiradi), xat/post yozish, tarjima, hisob, reja. Rasm yuborsangiz — ko'radi («bu nima?», «matnini o'qi»).\n"
+    "🎨 «mushuk rasmini chizib ber» — rasm yaratadi\n"
+    "⏰ «ertaga 6:30 da uyg'ot» — «✅ Uyg'ondim» bosmaguningizcha har daqiqada jiringlaydi "
+    "(2-akkaunt ulangan bo'lsa — telefoningizga Telegram qo'ng'irog'i ham qiladi)\n"
+    "🔔 «soat 15 da Aliga qo'ng'iroqni eslat», «har kuni 22:00 da dori ichishni eslat»\n"
+    "/budilnik — ro'yxat; bekor qilish: «budilniklarni o'chir»\n\n"
     "<b>🔎 Chatlardan qidirish</b>\n"
     "Botga oddiy yozing yoki ayting — istalgan narsani topadi: «Ali menga tashlagan usernameni top», "
     "«Vali yuborgan manzilni topib ber», «Sardor kecha tashlagan pdf faylni qidir», "
@@ -90,6 +101,9 @@ HELP = (
     "<b>▶️ YouTube</b>\n"
     "YouTube havolasini (video, shorts, music) botga tashlang — sifatni tanlaysiz: 🎬 144p ... 4K yoki "
     "🎵 MP3 / 🎧 M4A audio. Har tugmada taxminiy hajmi yoziladi. Buyruq bilan: /yt &lt;havola&gt;\n\n"
+    "<b>🎵 TikTok</b>\n"
+    "TikTok havolasini botga tashlang — video suv belgisiz (watermark'siz) yuklab beriladi. "
+    "Buyruq bilan: /tt &lt;havola&gt;\n\n"
     "<b>☁️ Google Drive</b>\n"
     "/drive — holati; Google ruxsati eskirsa «🔑 Qayta ulash» (terminal kerak emas)\n\n"
     "<b>📢 Kanallar arxivi</b>\n"
@@ -787,9 +801,9 @@ async def notify(chat_id: int, name: str, username: str | None, text: str,
     """reply_to: shu xabar bilan kelgan media (bot xabari) id si — bildirishnoma uning tagiga bog'lanadi."""
     if slot == 1 and not urgent and not runtime.get("new_msg_alerts"):
         return  # egasi «📩 Yangi xabar»ni o'chirgan (/yangixabar); 2-akkauntda har xabar doim keladi
-    head ="🔴 <b>SHOSHILINCH</b>\n" if urgent else "📩 <b>Yangi xabar</b>\n"
+    head = "🔴 <b>SHOSHILINCH</b> — sizga yozishdi\n" if urgent else "📩 <b>Yangi xabar</b> — sizga yozishdi\n"
     body = (
-        f"{head}{_acc_head(slot)}👤 {_who(name, username, chat_id)}\n\n"
+        f"{head}{_acc_head(slot)}⬅️ Kimdan: {_who(name, username, chat_id)}\n\n"
         f"💬 <i>{html.escape(text[:1000])}</i>\n"
     )
     if summary:
@@ -951,6 +965,47 @@ async def _download_ig_links(event, links: list) -> None:
     async with bar:
         result = await instagram.download_links(links, bar)
         await bar.finish(result, event, send_long)
+
+
+# ---------- 🎵 TikTok ----------
+async def _download_tt_links(event, urls: list[str]) -> None:
+    """TikTok videolarini yuklab egasiga yuboradi (har biri o'z jonli ko'rsatkichida)."""
+    if not youtube.available():
+        await event.respond("❌ TikTok'dan yuklash uchun yt-dlp kerak:\n"
+                            "<code>pip install -U \"yt-dlp[default]\"</code>", parse_mode="html")
+        return
+    for url in urls:
+        if tiktok.busy(url):
+            await event.respond("⏳ Bu video allaqachon yuklanmoqda")
+            continue
+        bar = await progress.open_progress(ctx.bot, ctx.owner_id, event, "🎵 TikTok'dan olinmoqda...",
+                                           action="video")
+        async with bar:
+            try:
+                res = await tiktok.download(url, bar)
+            except Exception as e:
+                await bar.finish(f"❌ TikTok: {html.escape(str(e), quote=False)}", event, send_long)
+                continue
+            try:
+                attrs = [types.DocumentAttributeFilename(res.filename()),
+                         types.DocumentAttributeVideo(duration=res.duration, w=res.width or 720,
+                                                      h=res.height or 1280, supports_streaming=True)]
+                bar.restart()
+                bar.set("📤 Telegram'ga yuborilmoqda", 0.0)
+
+                def uploaded(sent: int, total: int) -> None:
+                    bar.set("📤 Telegram'ga yuborilmoqda", sent / total if total else None, done=sent, total=total)
+
+                await ctx.bot.send_file(ctx.owner_id, res.path, caption=res.caption(), parse_mode="html",
+                                        attributes=attrs, thumb=res.thumb or None, supports_streaming=True,
+                                        progress_callback=uploaded)
+            except Exception as e:
+                log.exception("TikTok fayli Telegram'ga yuborilmadi")
+                await bar.finish(f"❌ TikTok: Telegram'ga yuborilmadi ({type(e).__name__})", event, send_long)
+                continue
+            finally:
+                res.cleanup()
+        await bar.close()
 
 
 # ---------- ▶️ YouTube ----------
@@ -1376,13 +1431,80 @@ async def _dont_understand(event) -> None:
     """Hech bir amalga mos kelmagan matn — nima qilish mumkinligini ko'rsatamiz."""
     await event.respond(
         "🤔 Tushunmadim. Men quyidagilarni qila olaman:\n\n"
+        "🧠 <b>Istalgan topshiriq</b> — savol, matn, tarjima, «rasm chizib ber», «ertaga 7 da uyg'ot», "
+        "«soat 3 da eslat»\n"
         "▶️ <b>YouTube'dan yuklash</b> — video havolasini yuboring, sifatini tanlaysiz\n"
         "📥 <b>Instagram'dan yuklash</b> — post, reels yoki storis havolasini yuboring\n"
+        "🎵 <b>TikTok'dan yuklash</b> — video havolasini yuboring (suv belgisiz)\n"
         "💾 <b>Telegram'dan saqlash</b> — kanal xabarining havolasini yuboring\n"
         "🔎 <b>Qidirish</b> — «Ali yuborgan manzilni top», «wifi parolini qidir»\n"
         "💰 <b>Buxgalter</b> — «nonga 25 ming ishlatdim», «Alidan 200 ming oldim»\n"
         "✍️ <b>Javob yozish</b> — xulosa xabariga <i>reply</i> qiling yoki «✍️ Javob berish» tugmasi\n\n"
         "Yoki pastdagi tugmali menyudan foydalaning (/menu).", parse_mode="html")
+
+
+async def _assist(event, text: str, image: tuple[bytes, str] | None = None) -> None:
+    """🧠 Topshiriqni Claude chatidagidek bajaradi: savol, matn, rasm chizish, budilnik, eslatma..."""
+    import usage
+
+    ok, reason = await usage.owner_ok()
+    if not ok:
+        await event.respond(f"⚠️ AI hozir ishlamaydi: {reason}")
+        return
+    status = await event.respond("🧠 O'ylayapman...")
+    try:
+        async with ctx.bot.action(event.chat_id, "typing"):
+            res = await assistant.handle(event.sender_id, text, image)
+    except Exception as e:
+        log.warning("Yordamchi topshiriqni bajarmadi (%s: %s)", type(e).__name__, str(e)[:200])
+        await status.edit("❌ Hozir bajara olmadim (AI javob bermadi). Birozdan keyin qayta urinib ko'ring.")
+        return
+    await usage.record_owner("task", res.get("tokens", 0))
+    try:
+        await status.delete()
+    except Exception:
+        pass
+    if res.get("image"):
+        f = io.BytesIO(res["image"])
+        f.name = "rasm.jpg"
+        await event.respond(res["text"][:1000], file=f)
+        return
+    await send_long(event.respond, res["text"] or "🤔", parse_mode=None)
+
+
+async def alarm_ring(alarm: dict, text: str, final: bool) -> None:
+    """⏰ Budilnik/eslatma xabari (assistant.run chaqiradi). Har yangi jiringlash oldingisini o'chiradi —
+    chat to'lib ketmaydi, lekin har safar yangi bildirishnoma (ovoz) keladi."""
+    buttons = None if final else [[Button.inline("✅ Uyg'ondim", f"wake:{alarm['id']}".encode()),
+                                   Button.inline("😴 5 daqiqa", f"snooze:{alarm['id']}".encode())]]
+    msg = await ctx.bot.send_message(alarm["uid"], text, buttons=buttons)
+    old = assistant._last_ring_msg.pop(alarm["id"], None)
+    if not final:
+        assistant._last_ring_msg[alarm["id"]] = msg
+    if old is not None:
+        try:
+            await old.delete()
+        except Exception:
+            pass
+
+
+async def alarm_call(alarm: dict) -> None:
+    """📞 2-akkaunt ulangan bo'lsa — asosiy akkauntga haqiqiy Telegram qo'ng'irog'i (telefon jiringlaydi)."""
+    import tg_call
+
+    second = ctx.users.get(2)
+    if second is None or not second.is_connected() or alarm["uid"] != ctx.main_owner:
+        return
+    me = await ctx.user.get_me()
+    target = me.username or alarm["uid"]
+    try:
+        await tg_call.ring(second, target)
+    except ValueError:
+        # 2-akkaunt asosiy akkauntni "tanimaydi" (username yo'q va kontaktda emas) — bir marta aytamiz
+        if not assistant._last_ring_msg.get("_call_hint"):
+            assistant._last_ring_msg["_call_hint"] = True
+            await ctx.bot.send_message(alarm["uid"], "ℹ️ 2-akkaunt sizga qo'ng'iroq qila olmadi: asosiy akkauntni "
+                                                     "2-akkaunt kontaktlariga qo'shing yoki username qo'ying.")
 
 
 async def _send_as_owner(chat_id: int, text: str, event, slot: int = 1) -> None:
@@ -1596,6 +1718,7 @@ BOT_COMMANDS = [
     ("guruhlar", "👥 Guruhlar: tanlangan guruh xabarlarini botga nusxalash"),
     ("igyukla", "📥 Instagram post/reels/storis mediasini yuklash"),
     ("yt", "▶️ YouTube'dan video yoki audio (MP3) yuklash"),
+    ("tt", "🎵 TikTok'dan videoni suv belgisiz yuklash"),
     ("find", "🔎 Chatlardan istalgan narsani topish"),
     ("save", "💾 Havoladagi mediani Saqlangan xabarlarga joylash"),
     ("bio", "🕒 Bio, iqtibos va online — tugmali panel"),
@@ -1603,7 +1726,9 @@ BOT_COMMANDS = [
     ("online", "🟢 Online ko'rinish: on | off"),
     ("yangixabar", "📩 «Yangi xabar» bildirishnomalari: on | off"),
     ("usage", "💸 Bugungi AI sarfi va limitlar"),
-    ("health", "🩺 Baza, OpenAI, Telegram holati"),
+    ("health", "🩺 Baza, AI, Telegram holati"),
+    ("budilnik", "⏰ Budilnik va eslatmalar ro'yxati"),
+    ("xotira", "🧠 Server xotirasi: ishlatilgan / jami"),
     ("tags", "🏷 Kontakt turlari ro'yxati"),
     ("tag", "🏷 Tur berish: /tag @user oila|mijoz|dost"),
     ("reply", "✍️ Javob: /reply chat_id matn"),
@@ -2344,8 +2469,9 @@ def _remember(store: dict, value) -> str:
 
 
 async def _ai_ok() -> bool:
-    """AI ishlatsa bo'ladimi (kalit bor va kunlik limit tugamagan)."""
-    if not config.OPENAI_API_KEY:
+    """AI ishlatsa bo'ladimi (sozlangan va kunlik limit tugamagan)."""
+    import ai
+    if not ai.enabled():
         return False
     try:
         st = await storage.get_stats()
@@ -2679,6 +2805,18 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
                 parse_mode="html")
             return
         await _download_ig_links(event, links)
+
+    @_on(events.NewMessage(pattern=r"^/tt(?:@\w+)?(?:\s+([\s\S]+))?$", func=is_owner))
+    async def _tt_command(event):
+        urls = tiktok.parse_links(event.pattern_match.group(1) or "")
+        if not urls:
+            await event.respond(
+                "🎵 <b>TikTok'dan yuklash</b>\n\nHavolani yuboring — buyruq shart emas, shunchaki tashlang:\n"
+                "• <code>https://vm.tiktok.com/XXXXXXX/</code>\n"
+                "• <code>https://www.tiktok.com/@user/video/1234567890</code>\n\n"
+                "Video suv belgisiz (watermark'siz) keladi.", parse_mode="html")
+            return
+        await _download_tt_links(event, urls)
 
     @_on(events.NewMessage(pattern=r"^/yt(?:@\w+)?(?:\s+([\s\S]+))?$", func=is_owner))
     async def _yt_command(event):
@@ -3202,6 +3340,33 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             parse_mode="html",
         )
 
+    @_on(events.NewMessage(pattern=r"^/xotira\b", func=is_owner))
+    async def _xotira(event):
+        used = health.memory_mb()
+        limit = health.memory_limit_mb()
+        if not used:
+            await event.respond("🧠 Xotirani aniqlab bo'lmadi (bu tizimda /proc yo'q — masalan Windows).")
+            return
+        lines = ["🧠 <b>Server xotirasi</b>",f"Anna ishlatyapti: <b>{used:.0f} MB</b>"]
+        if limit:
+            pct = used / limit * 100
+            filled = min(10, round(pct / 10))
+            lines += [f"Jami (server limiti): <b>{limit:.0f} MB</b>",
+                      f"Bo'sh: {max(limit - used, 0):.0f} MB",
+                      f"{'🟩' * filled}{'⬜' * (10 - filled)} {pct:.0f}%",
+                      f"Ogohlantirish chegarasi: {health.memory_warn_mb():.0f} MB (limitning 80%)"]
+        else:
+            lines.append("Server limiti aniqlanmadi")
+        lines += ["",
+                  f"Profil: <b>{'🚀 katta xotira' if config.BIG_MEMORY else '🪶 tejamkor'}</b>",
+                  f"  media: {config.MAX_MEDIA_MB} MB gacha, Instagram HTML: {config.IG_HTML_MEDIA_MB} MB, "
+                  f"HTML eksport: {config.ARCHIVE_EXPORT_LIMIT} xabar",
+                  f"  RAM'da: oxirgi {config.HOT_DAYS or '∞'} kun, YouTube: "
+                  f"{'GitHub Actions' if yt_remote.enabled() else 'serverda'}"]
+        if note := health.collections_note():
+            lines += ["", "Bazadagi eng katta kolleksiyalar:", note]
+        await event.respond("\n".join(lines), parse_mode="html")
+
     @_on(events.NewMessage(pattern=r"^/health$", func=is_owner))
     async def _health(event):
         if ctx.monitor is None:
@@ -3414,12 +3579,44 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if finder.looks_like_search(text):
             await _run_find(event, text)
             return
-        if not config.FINANCE_ENABLED:
-            await event.respond("Qidirish uchun ayting, masalan: «Ali yuborgan manzilni topib ber».")
+        if assistant.looks_like_task(text) or not config.FINANCE_ENABLED:
+            await _assist(event, text)
             return
         if not await _fin_record(event, text, "voice"):
-            await event.respond("Bu kirim-chiqimga o'xshamadi. Masalan: «nonga 25 ming ishlatdim» "
-                                "yoki «Alidan 200 ming oldim».")
+            await _assist(event, text)   # kirim-chiqim emas — 🧠 yordamchi bajaradi (savol, rasm, budilnik...)
+
+    # 🧠 Egasi botga rasm yuborsa — yordamchi ko'radi (izohdagi topshiriq bilan: «bu nima?», «tarjima qil»)
+    @_on(events.NewMessage(func=lambda e: is_owner(e) and e.photo))
+    async def _assist_photo(event):
+        if tg_login.busy():
+            return
+        try:
+            data = await event.download_media(file=bytes)
+        except Exception as e:
+            log.warning("Rasm yuklanmadi (%s)", type(e).__name__)
+            await event.respond("❌ Rasmni yuklab bo'lmadi.")
+            return
+        await _assist(event, event.raw_text or "", image=(data, "image/jpeg"))
+
+    @_on(events.NewMessage(pattern=r"^/(budilnik|alarms|eslatmalar)$", func=is_owner))
+    async def _alarms_cmd(event):
+        await event.respond(await assistant.list_text(event.sender_id))
+
+    @_on(events.CallbackQuery(pattern=rb"^(wake|snooze):", func=is_owner))
+    async def _alarm_button(event):
+        action, _, alarm_id = event.data.decode().partition(":")
+        text = await (assistant.ack(alarm_id) if action == "wake" else assistant.snooze(alarm_id))
+        await event.answer(text[:190])
+        msg = assistant._last_ring_msg.pop(alarm_id, None)
+        try:
+            await event.edit(text, buttons=None)
+        except Exception:
+            await event.respond(text)
+        if msg is not None and getattr(msg, "id", None) != event.message_id:
+            try:
+                await msg.delete()
+            except Exception:
+                pass
 
     @_on(events.NewMessage(pattern=r"^/fin$", func=is_owner))
     async def _fin(event):
@@ -3553,7 +3750,7 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             pass  # panel o'zgarmagan bo'lsa Telegram xato qaytaradi — e'tiborsiz
 
     # Oddiy matn: tugma orqali yoki xulosaga reply qilib javob yozish
-    @_on(events.NewMessage(func=lambda e: is_owner(e) and e.text and not e.text.startswith("/")
+    @_on(events.NewMessage(func=lambda e: is_owner(e) and e.text and not e.text.startswith("/") and not e.photo
                               and e.raw_text.strip() not in MENU_TEXTS))
     async def _plain(event):
         if tg_login.busy():
@@ -3597,6 +3794,10 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
                 for vid in youtube.parse_links(event.text):
                     await _yt_card(event, vid)
                 return
+            # TikTok havolasi -> videoni suv belgisiz yuklab beradi
+            if tiktok.has_link(event.text):
+                await _download_tt_links(event, tiktok.parse_links(event.text))
+                return
             # Instagram post/reels/storis havolasi -> mediani yuklab beradi
             if instagram.has_media_link(event.text):
                 await _download_ig_links(event, instagram.parse_media_links(event.text))
@@ -3620,11 +3821,15 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if chat_id is None and ONLY_REF_RE.match(event.text or ""):
             await _dont_understand(event)
             return
+        # 🧠 Aniq topshiriq (budilnik, eslatma, rasm, savol) -> yordamchi
+        if chat_id is None and assistant.looks_like_task(event.text):
+            await _assist(event, event.text)
+            return
         # Hech kimga javob kutilmayapti -> balki bu kirim-chiqim ("nonga 25 ming ishlatdim")
         if chat_id is None and config.FINANCE_ENABLED and await _fin_record(event, event.text, "text"):
             return
         if chat_id is None:
-            await _dont_understand(event)
+            await _assist(event, event.text)   # qolgan hamma narsani Claude chatidagidek bajaradi
             return
         _awaiting_reply.pop("chat", None)
         await _send_as_owner(chat_id, event.text, event, slot)

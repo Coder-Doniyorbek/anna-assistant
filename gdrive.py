@@ -36,6 +36,11 @@ class DriveError(Exception):
     def __init__(self, status: int, reason: str):
         super().__init__(f"{status} {reason}")
         self.status, self.reason = status, reason
+        if status == 401:
+            # access token bekor qilingan (masalan, Google parol o'zgardi) — keshdan tashlaymiz,
+            # keyingi so'rov refresh tokendan yangisini oladi (u ham o'lgan bo'lsa — invalid_grant xabari)
+            global _token
+            _token = ("", 0.0)
 
 
 def refresh_token() -> str:

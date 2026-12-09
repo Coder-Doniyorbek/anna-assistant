@@ -62,14 +62,11 @@ def test_parse_uses_ai(monkeypatch):
         {"type": "expense", "amount": 25000, "category": "oziq-ovqat", "note": "non"},
         {"type": "income", "amount": 200000, "category": "boshqa", "note": "Alidan", "person": "Ali"}]}
 
-    class Completions:
-        async def create(self, **kw):
-            assert kw["response_format"] == {"type": "json_object"}
-            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload)))],
-                                   usage=SimpleNamespace(total_tokens=123))
+    async def fake_complete(system, user, **kw):
+        assert kw["json_mode"] is True and "nonga" in user
+        return "```json\n" + json.dumps(payload) + "\n```", 123   # Claude ba'zan ``` bilan o'raydi
 
-    client = SimpleNamespace(chat=SimpleNamespace(completions=Completions()))
-    monkeypatch.setattr(ai, "_get_client", lambda: client)
+    monkeypatch.setattr(ai, "complete", fake_complete)
     res = run(finance.parse("nonga 25 ming, Alidan 200 ming oldim"))
     assert res["finance"] and res["tokens"] == 123 and len(res["items"]) == 2
 

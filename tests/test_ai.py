@@ -44,3 +44,37 @@ def test_image_refusal_is_not_a_description():
     assert ai._REFUSAL.search("Kechirasiz, lekin bu turdagi tasvirlarni ta'riflay olmayman.")
     assert ai._REFUSAL.search("I'm sorry, I can't help with that.")
     assert not ai._REFUSAL.search("Rasmda qorli maydonda oq avtomobil yonida yigit turibdi.")
+
+
+def test_parse_json_tolerates_fences_and_chatter():
+    assert ai.parse_json('{"reply": "ok"}') == {"reply": "ok"}
+    assert ai.parse_json('```json\n{"reply": "ok"}\n```') == {"reply": "ok"}
+    assert ai.parse_json('Mana javob:\n{"reply": "ok", "spam": false}\nTayyor.') == {"reply": "ok", "spam": False}
+    assert ai.parse_json("[1, 2]") == {}
+
+
+def test_parse_json_without_object_raises():
+    import pytest
+    with pytest.raises(ValueError):
+        ai.parse_json("kechirasiz, javob bera olmayman")
+
+
+def test_transcript_marks_roles():
+    text = ai._transcript([U("salom"), A("Assalomu alaykum! Men Anna."),
+                           A(f"{ai.OWNER_WROTE_PREFIX} keyinroq yozaman"), U("xo'p")])
+    assert "Suhbatdosh: salom" in text and "(sen): Assalomu alaykum" in text
+    assert f"\n{ai.OWNER_WROTE_PREFIX} keyinroq yozaman" in text and text.rstrip().endswith("javob yoz.")
+
+
+def test_generate_goes_through_claude(monkeypatch):
+    import asyncio
+    seen = {}
+
+    async def fake_claude(system, prompt, image=None, tools=None):
+        seen["system"], seen["prompt"] = system, prompt
+        return '{"reply": "2*2 = 4.", "summary": "hisob", "urgent": false, "call_owner": false, "reply_to": 0}', 77
+
+    monkeypatch.setattr(ai, "_claude_complete", fake_claude)
+    res = asyncio.run(ai.generate([U("2*2 nechi?")]))
+    assert res["reply"] == "2*2 = 4." and res["tokens"] == 77 and not res["urgent"]
+    assert "FAQAT bitta JSON" in seen["system"] and "Suhbatdosh: 2*2 nechi?" in seen["prompt"]

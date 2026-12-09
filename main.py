@@ -1,11 +1,13 @@
 import asyncio
 import logging
+import os
 import signal
 import sys
 
 
 import ai
 import archive
+import assistant
 import backup
 import channels
 import cold
@@ -84,13 +86,80 @@ async def _archive_sync(user) -> None:
         log.exception("O'chirilgan akkauntlar arxivlanmadi")
 
 
+# Hosting sahifasida ko'rinadigan holat (maxfiy ma'lumotsiz): qaysi bosqichda turibdi va oxirgi xato
+STATUS = {"stage": "ishga tushyapti", "error": ""}
+
+
+class _StageTracker(logging.Handler):
+    """main logidagi «1/6 … 6/6» bosqich qatorlarini STATUS ga yozadi."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        msg = record.getMessage()
+        if len(msg) > 3 and msg[0].isdigit() and msg[1:3] == "/6":
+            STATUS["stage"] = msg.split(" (xotira", 1)[0]
+
+
+log.addHandler(_StageTracker())
+
+
+async def _health_http(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Hosting health-check uchun: har qanday so'rovga «200 OK» + joriy bosqich va oxirgi xato."""
+    try:
+        await asyncio.wait_for(reader.read(1024), timeout=5)
+        body = f"OK\nBosqich: {STATUS['stage']}\nXotira: {health.memory_note()}\n"
+        if STATUS["error"]:
+            body += f"Oxirgi xato: {STATUS['error']}\n"
+        data = body.encode("utf-8")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                     b"Content-Length: " + str(len(data)).encode() + b"\r\nConnection: close\r\n\r\n" + data)
+        await writer.drain()
+    except Exception:
+        pass
+    finally:
+        writer.close()
+
+
+async def start_health_server():
+    """PORT o'zgaruvchisi bo'lsa (Docker/PaaS) — 0.0.0.0:$PORT da tinglaydi, aks holda hech narsa qilmaydi."""
+    port = os.environ.get("PORT", "").strip()
+    if not port.isdigit():
+        return None
+    server = await asyncio.start_server(_health_http, "0.0.0.0", int(port))
+    log.info("Health-check: 0.0.0.0:%s da tinglayapti", port)
+    return server
+
+
+async def serve() -> None:
+    """Server rejimi (PORT bor): xato bo'lsa jarayon o'lmaydi — sahifada sababi ko'rinadi va 60 s dan keyin
+    qayta urinadi. PORT bo'lmasa (kompyuter, run.bat) — avvalgidek: xato bo'lsa chiqadi."""
+    server = await start_health_server()
+    if server is None:
+        await main()
+        return
+    while True:
+        try:
+            await main()
+            STATUS["error"] = "dastur to'xtadi (Telegram uzildi?) — qayta ishga tushyapti"
+        except asyncio.CancelledError:
+            raise
+        except SystemExit as e:   # config.require: «.env faylida to'ldirilmagan: ...» — maxfiy qiymat yo'q
+            STATUS["error"] = str(e.code)
+            log.error("Ishga tushmadi: %s", e.code)
+        except Exception as e:    # xabar matnida maxfiy narsa bo'lishi mumkin — sahifaga faqat turi
+            STATUS["error"] = f"{type(e).__name__} ({STATUS['stage']} bosqichida) — to'liq matni logda"
+            log.exception("Ishga tushishda kutilmagan xato")
+        STATUS["stage"] = "60 soniyadan keyin qayta urinadi"
+        await asyncio.sleep(60)
+
+
 async def main() -> None:
     # Ishga tushish bosqichlari logga yoziladi: dastur biror joyda kutib qolsa (Google Drive, boshqa nusxa,
     # Telegram), oxirgi qator qayerda to'xtaganini ko'rsatadi
     if health.limit_malloc_arenas():
         log.info("Xotira: glibc arenalari 2 taga cheklandi (MALLOC_ARENA_MAX=2 kabi)")
     log.info("1/6 Sozlamalar tekshirilyapti (xotira %s)", health.memory_note())
-    config.require("API_ID", "API_HASH", "BOT_TOKEN", "OPENAI_API_KEY", "GOOGLE_OAUTH_CLIENT_ID",
+    config.require("API_ID", "API_HASH", "BOT_TOKEN", *([] if ai.is_claude() else ["OPENAI_API_KEY"]),
+                   "GOOGLE_OAUTH_CLIENT_ID",
                    "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_DRIVE_ROOT_FOLDER_ID")
     if config.BIO_ENABLED:
         validate_settings()
@@ -147,7 +216,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
     if problem:
         log.error("AI: %s. Kotiba hozircha faqat shablon matn bilan javob beradi.", problem)
     else:
-        log.info("OpenAI kaliti ishlayapti (model: %s)", config.OPENAI_MODEL)
+        log.info("AI ishlayapti: %s", ai.label())
     log.info("Ovoz sozlamalari: %s", voicelab.describe())
     if voicelab.audio_tools_problem():
         log.error(voicelab.audio_tools_problem())
@@ -194,7 +263,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
     control_bot.ctx.monitor = monitor
 
     try:
-        await bot.send_message(me.id, "🟢 Anna ishga tushdi. Pastdagi tugmalardan foydalaning.",
+        await bot.send_message(me.id, "🟢 Anna ishga tushdi (v2). Pastdagi tugmalardan foydalaning.",
                                buttons=control_bot.main_keyboard())
     except Exception:
         log.warning("Botdan xabar yuborib bo'lmadi — Telegram'da @%s ga /start bosing", bot_me.username)
@@ -206,6 +275,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
         supervise_once("2-akkauntni ulash", control_bot.restore_second()),
         supervise("Online holat", keep_online(user)),
         supervise("Holat nazorati", monitor.run()),
+        supervise("Budilnik va eslatmalar", assistant.run(control_bot.alarm_ring, control_bot.alarm_call)),
     ]
     if config.SINGLE_INSTANCE:
         if startup_hb is not None and not startup_hb.done():
@@ -271,7 +341,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
 if __name__ == "__main__":
     setup_logging()
     try:
-        asyncio.run(main())
+        asyncio.run(serve())
     except (KeyboardInterrupt, asyncio.CancelledError):
         log.info("To'xtatildi")
     except SystemExit:

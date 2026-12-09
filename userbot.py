@@ -365,7 +365,7 @@ async def _forward_second_message(event, slot: int, me_id: int, *, outgoing: boo
     text = msg.message or ""
     label = _media_label(msg)
     view_once = _is_view_once(msg)
-    prefix = "📤 " if outgoing else "📥 "
+    prefix = "📤 Siz yozdingiz → " if outgoing else "🗞 Kanal posti · "
     if label and label != "stiker" and (getattr(msg, "file", None) or getattr(msg, "photo", None)):
         size = getattr(getattr(msg, "file", None), "size", 0) or 0
         if size <= MAX_MEDIA_BYTES:
@@ -395,9 +395,17 @@ async def _forward_second_message(event, slot: int, me_id: int, *, outgoing: boo
     if not text:
         return
 
-    head = "📤 <b>Yuborildi</b>" if outgoing else "📥 <b>Yangi xabar</b>"
-    arrow = "➡️ " if outgoing else ""
-    body = f"{head}\n{control_bot._acc_head(slot)}{arrow}{dest}\n{quote}\n💬 <i>{_html.escape(text[:3500])}</i>"
+    # Kotibaning «📩 Yangi xabar»idan farq qilsin: kim kimga yozgani sarlavhaning o'zida
+    if outgoing:
+        if chat_id == me_id:
+            head, where = "📤 <b>Siz saqladingiz</b>", dest
+        else:
+            head, where = "📤 <b>Siz yozdingiz</b>", f"➡️ Kimga: {dest}"
+    else:
+        head = "🗞 <b>Kanalda yangi post</b>"
+        where = dest
+    body = (f"{head}\n{control_bot._acc_head(slot)}{where}\n{quote}\n"
+            f"💬 <i>{_html.escape(text[:3500])}</i>")
     await control_bot.notify_activity(body, link, reply_to=reply_msg_id)
 
 

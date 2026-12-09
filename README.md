@@ -2,7 +2,7 @@
 
 Loyiha shaxsiy Telegram akkauntingizda (bot emas, **userbot** — Telethon orqali) ishlaydi:
 
-1. **Avtojavob kotiba** — band bo'lganingizda shaxsiy yozganlarga AI (OpenAI) javob beradi:
+1. **Avtojavob kotiba** — band bo'lganingizda shaxsiy yozganlarga AI (Claude) javob beradi:
    "Husan Suyunov hozirda band, xabaringizni yozib qoldiring, men unga yetkazaman". Xulosa alohida nazorat boti orqali sizga keladi.
    «📩 Yangi xabar» bildirishnomalarini o'chirish: botda `/yangixabar off` yoki bildirishnoma tagidagi
    «🔕 «Yangi xabar» kelmasin» tugmasi (🔴 SHOSHILINCH va 📞 chaqiruv baribir keladi).
@@ -51,7 +51,7 @@ Ma'lumotlar (baza) **Google Drive**'ingizda saqlanadi — «Anna DB» papkasida 
 3. **Google Drive** — baza shu yerda saqlanadi: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`,
    `GOOGLE_DRIVE_ROOT_FOLDER_ID` va `python drive_auth.py` bilan olingan `GOOGLE_OAUTH_REFRESH_TOKEN`
    (Google Cloud'da OAuth ilovasini **In production** holatiga o'tkazing — «Testing»da token 7 kunda o'chadi).
-4. Faqat kotiba uchun: **Bot token** (@BotFather → `/newbot`, keyin botga **/start** bosing) va **OpenAI API key**.
+4. Faqat kotiba uchun: **Bot token** (@BotFather → `/newbot`, keyin botga **/start** bosing) va **Claude Pro/Max obunasi** (`claude` login — API kalit va balans kerak emas, pastdagi 4.0-bo'lim).
 
 ## 2. O'rnatish
 
@@ -172,6 +172,28 @@ Harorat butun songa yaxlitlanadi (°C).
 qo'yilishi mumkin. 300 soniyada soat 5 daqiqalik qadam bilan yangilanadi (14:30, 14:35, ...). Xohlasangiz
 60–120 qilishingiz mumkin, lekin bu xavfliroq.
 
+## 4.0. 🤖 AI: Claude login orqali
+
+Kotiba, xulosa, rasm tavsifi, buxgalter va qidiruv **Claude** orqali ishlaydi (standart `AI_PROVIDER=claude`,
+`CLAUDE_MODEL=opus` — eng kuchli model). Claude Pro/Max obunangiz ishlatiladi — OpenAI kaliti va balansi kerak emas.
+
+**Kompyuterda (bir marta):**
+
+1. Claude Code o'rnatilgan bo'lsin: `npm i -g @anthropic-ai/claude-code` (tekshirish: `claude --version`).
+2. Terminalda `claude` yozing → `/login` → **Claude account with subscription** ni tanlang → brauzerda kiring.
+3. Tekshirish: `claude auth status` → `"loggedIn": true, "authMethod": "claude.ai"`.
+4. `pip install -r requirements.txt` (yangi paket: `claude-agent-sdk`) va Anna'ni ishga tushiring.
+   Logda `AI ishlayapti: Claude (opus)` chiqsa — tayyor.
+
+**Serverda (Render, Docker)** brauzer yo'q: kompyuterda `claude setup-token` ni ishga tushiring, u bergan
+uzoq muddatli tokenni server Environment'iga `CLAUDE_CODE_OAUTH_TOKEN` sifatida qo'ying (MAXFIY!).
+
+- Model: `opus` (standart, eng aqlli), `sonnet` (tezroq, limit sekinroq tugaydi), `haiku` (eng tez).
+- Obuna limiti tugasa yoki login eskirsa — `/health` va logda aytiladi, kotiba shablon matn bilan javob beradi.
+- Har javob alohida Claude Code jarayonida bajariladi (bir vaqtda `CLAUDE_MAX_PARALLEL=2`), shuning uchun
+  javob OpenAI'dan 2-5 soniya sekinroq bo'lishi mumkin.
+- Ovozni matnga o'girish — VoiceLab (Claude ovozni eshitmaydi). Eski yo'lga qaytish: `AI_PROVIDER=openai`.
+
 ## 4. Avtojavob kotiba
 
 ```bash
@@ -186,7 +208,7 @@ python main.py
 - **Ovozli xabar**, audio va video-xabarlarni matnga o'giradi (`OPENAI_TRANSCRIBE_MODEL`, standart `whisper-1`),
   **rasmlarni** tushunadi (undagi matnni ham o'qiydi) va mazmuniga javob beradi.
 - Ovozli xabar, rasm, fayllar nazorat botiga ham yuboriladi.
-- OpenAI ishlamay qolsa, bir marta tayyor shablon matn yuboriladi.
+- AI (Claude) ishlamay qolsa, bir marta tayyor shablon matn yuboriladi.
 - `BIO_ENABLED=true` bo'lsa, avtomatik bio ham shu jarayonda ishlaydi.
 
 | Buyruq | Vazifa |

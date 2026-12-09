@@ -1,4 +1,4 @@
-"""Holat nazorati: baza (Google Drive), OpenAI, VoiceLab va Telegram'ni muntazam tekshiradi.
+"""Holat nazorati: baza (Google Drive), AI (Claude yoki OpenAI), VoiceLab va Telegram'ni muntazam tekshiradi.
 
 Biror qism ishdan chiqsa yoki qayta tiklansa — nazorat botiga BIR MARTA xabar yuboradi
 (har tekshiruvda takrorlamaydi).
@@ -14,8 +14,8 @@ import voicelab
 
 log = logging.getLogger("health")
 
-OPENAI_EVERY = 6  # OpenAI har 6-tekshiruvda (standart: 30 daqiqada) — keraksiz so'rov qilmaslik uchun
-MEMORY_WARN_MB = 400       # serverlarda (Render bepul tarifi — 512 MB) shundan oshsa ogohlantiriladi
+OPENAI_EVERY = 6  # AI har 6-tekshiruvda (standart: 30 daqiqada) — keraksiz so'rov qilmaslik uchun
+MEMORY_WARN_MB = 400       # server limiti aniqlanmasa shundan oshsa ogohlantiriladi (aks holda — limitning 80 %i)
 MEMORY_ALERT_EVERY = 3600  # bir xil ogohlantirish shuncha soniyada bir marta
 
 
@@ -104,9 +104,25 @@ def collections_note(n: int = 5) -> str:
     return "\n".join(f"  • {name}: {count:,} ta (~{mb:.1f} MB)".replace(",", " ") for name, count, mb in rows)
 
 
+def memory_limit_mb() -> float | None:
+    """Serverning (konteynerning) xotira chegarasi, MB (aniqlanmasa — None). Batafsil: config.server_ram_mb"""
+    return config.server_ram_mb()
+
+
+def memory_warn_mb() -> float:
+    """Ogohlantirish chegarasi: server limitining 80 %i (limit aniqlanmasa — MEMORY_WARN_MB)."""
+    limit = memory_limit_mb()
+    return limit * 0.8 if limit else MEMORY_WARN_MB
+
+
 def memory_note() -> str:
     mb = memory_mb()
-    return f"{mb:.0f} MB" if mb else "aniqlanmadi"
+    if not mb:
+        return "aniqlanmadi"
+    limit = memory_limit_mb()
+    if not limit:
+        return f"{mb:.0f} MB"
+    return f"{mb:.0f} MB / {limit:.0f} MB ({mb / limit * 100:.0f}%)"
 
 
 class Monitor:
@@ -127,7 +143,7 @@ class Monitor:
 
     async def _check_openai(self) -> str | None:
         try:
-            return await asyncio.wait_for(ai.check_key(), timeout=30)
+            return await asyncio.wait_for(ai.check_key(), timeout=90)
         except Exception as e:
             return type(e).__name__
 
@@ -144,12 +160,13 @@ class Monitor:
         """Xotira chegaraga yaqinlashsa ogohlantiradi: server dasturni jim o'ldirib qayta ishga tushiradi."""
         import time
         self.memory = memory_mb()
-        if self.memory < MEMORY_WARN_MB:
+        warn = memory_warn_mb()         # server limitining 80 %i (aniqlanmasa — MEMORY_WARN_MB)
+        if self.memory < warn:
             return
         before = self.memory
         trim_memory()                   # avval o'zimiz tozalab ko'ramiz — ko'pincha shuning o'zi yetadi
         self.memory = memory_mb() or before
-        if self.memory < MEMORY_WARN_MB:
+        if self.memory < warn:
             log.info("Xotira tozalandi: %.0f -> %.0f MB", before, self.memory)
             return
         if time.time() - self._mem_alert < MEMORY_ALERT_EVERY:
@@ -157,11 +174,11 @@ class Monitor:
         self._mem_alert = time.time()
         log.warning("Xotira sarfi yuqori: %.0f MB", self.memory)
         await self._safe_alert(
-            f"🧠 Xotira sarfi yuqori: {self.memory:.0f} MB (avtomatik tozalashdan keyin ham).\n"
-            "Server chegarasi (masalan Render bepul tarifi — 512 MB) oshsa, dastur logga xato yozmasdan "
+            f"🧠 Xotira sarfi yuqori: {memory_note()} (avtomatik tozalashdan keyin ham).\n"
+            "Server chegarasi oshsa, dastur logga xato yozmasdan "
             "qayta ishga tushadi. Odatiy sarf ~300-350 MB (kutubxonalar + Telegram/Instagram ulanishlari); "
             "undan oshsa — odatda og'ir ish (media bilan HTML eksport, YouTube, Instagram media) paytidagi cho'qqi. "
-            "Kamaytirish: Render → Environment'da MALLOC_ARENA_MAX=2, IG_HTML_MEDIA_MB=20; "
+            "Kamaytirish: server Environment'ida MALLOC_ARENA_MAX=2, IG_HTML_MEDIA_MB=20; "
             "oxirgi chora — INSTAGRAM_ENABLED=false. HOT_DAYS (cold.py) faqat quyidagi arxiv kolleksiyalari "
             "katta bo'lsa yordam beradi."
             + (f"\n\nEng katta kolleksiyalar (JSON hajmi):\n{note}" if (note := collections_note()) else ""))
@@ -171,7 +188,7 @@ class Monitor:
         await self._check_memory()
         results = {"Baza (Drive)": await self._check_mongo(), "Telegram": await self._check_telegram()}
         if self.round == 1 or self.round % OPENAI_EVERY == 0:
-            results["OpenAI"] = await self._check_openai()
+            results[f"AI: {ai.label()}"] = await self._check_openai()
             if voicelab.enabled():
                 results["VoiceLab"] = await self._check_voicelab()
         for name, problem in results.items():

@@ -1,16 +1,22 @@
+# Maxfiy fayllar image'ga kirmasin
 .env
 .env.*
 !.env.example
 *.session
-*.session.*
 *.session-journal
+cookies*.txt
+bio_backup*.json*
+.gdrive_token*
+
+# Keraksizlar
+.git
+.github
 venv/
 .venv/
 __pycache__/
 .pytest_cache/
+.ruff_cache/
 .media_cache/
 .cold_cache/
-.gdrive_token*
-bio_backup*.json*
-cookies*.txt
-.git/
+tests/
+run.bat

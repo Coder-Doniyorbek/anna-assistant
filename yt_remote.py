@@ -36,7 +36,8 @@ def recently_sent(vid: str, key: str) -> bool:
 
 
 def enabled() -> bool:
-    return bool(config.YT_GITHUB_TOKEN and config.YT_GITHUB_REPO)
+    # Katta xotirali serverda (config.BIG_MEMORY) standartda o'chiq — YouTube serverning o'zida yuklanadi
+    return bool(config.YT_REMOTE and config.YT_GITHUB_TOKEN and config.YT_GITHUB_REPO)
 
 
 def choices() -> list[youtube.Choice]:

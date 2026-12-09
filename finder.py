@@ -291,17 +291,9 @@ Xabarlarda yo'q narsani o'ylab topma."""
 
 async def ai_parse(text: str) -> tuple[Query, int]:
     """So'rovni AI bilan tahlil qiladi. (Query, tokenlar). AI xatosida istisno chiqaradi."""
-    import json
-
     import ai
-    import config
 
-    resp = await ai._get_client().chat.completions.create(
-        model=config.OPENAI_MODEL,
-        messages=[{"role": "system", "content": PARSE_PROMPT}, {"role": "user", "content": text[:1000]}],
-        response_format={"type": "json_object"}, **ai.limits(300, 0),
-    )
-    data = json.loads(resp.choices[0].message.content or "{}")
+    data, tokens = await ai.chat_json(PARSE_PROMPT, text[:1000], max_tokens=300)
     local = parse_query(text)
     kind = data.get("kind") if data.get("kind") in KINDS else "all"
     media = data.get("media") if data.get("media") in MEDIA_FILTERS else None
@@ -314,7 +306,7 @@ async def ai_parse(text: str) -> tuple[Query, int]:
     days = int(days) if isinstance(days, (int, float)) and 0 < days <= 3650 else None
     q = Query(name=str(data.get("contact") or "").strip(), kind=kind, only_them=bool(data.get("only_them")), media=media or local.media,
               keywords=kws[:8], days=days, what=str(data.get("what") or "")[:100], ai=True, text=text)
-    return q, getattr(resp.usage, "total_tokens", 0) or 0
+    return q, tokens
 
 
 # ---------- chatni topish ----------
@@ -613,20 +605,12 @@ def _ai_line(f: Found, idx: int) -> str:
 
 async def ai_pick(question: str, items: list[Found]) -> tuple[str, list[Found], int]:
     """AI eng mos xabarlarni tanlaydi va javob yozadi. (javob, xabarlar, tokenlar)."""
-    import json
-
     import ai
-    import config
 
     items = items[:AI_MAX_MSGS]
     listing = "\n".join(_ai_line(f, i) for i, f in enumerate(items, 1))
-    resp = await ai._get_client().chat.completions.create(
-        model=config.OPENAI_MODEL,
-        messages=[{"role": "system", "content": PICK_PROMPT},
-                  {"role": "user", "content": f"Savol: {question[:500]}\n\nXabarlar:\n{listing}"}],
-        response_format={"type": "json_object"}, **ai.limits(400, 0),
-    )
-    data = json.loads(resp.choices[0].message.content or "{}")
+    data, tokens = await ai.chat_json(PICK_PROMPT, f"Savol: {question[:500]}\n\nXabarlar:\n{listing}",
+                                      max_tokens=400)
     picked: list[Found] = []
     for i in data.get("ids") or []:
         try:
@@ -635,7 +619,7 @@ async def ai_pick(question: str, items: list[Found]) -> tuple[str, list[Found], 
             continue
         if 1 <= idx <= len(items) and items[idx - 1] not in picked:
             picked.append(items[idx - 1])
-    return str(data.get("answer") or "").strip(), picked[:5], getattr(resp.usage, "total_tokens", 0) or 0
+    return str(data.get("answer") or "").strip(), picked[:5], tokens
 
 
 def local_pick(items: list[Found], keywords: list[str], limit: int = 5) -> list[Found]:

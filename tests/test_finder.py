@@ -186,12 +186,10 @@ def _fake_ai(monkeypatch, *payloads):
     import ai
     queue = list(payloads)
 
-    class Completions:
-        async def create(self, **kw):
-            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(queue.pop(0))))],
-                                   usage=SimpleNamespace(total_tokens=50))
+    async def fake_complete(system, user, **kw):
+        return json.dumps(queue.pop(0)), 50
 
-    monkeypatch.setattr(ai, "_get_client", lambda: SimpleNamespace(chat=SimpleNamespace(completions=Completions())))
+    monkeypatch.setattr(ai, "complete", fake_complete)
 
 
 def test_ai_parse_and_pick(monkeypatch):
