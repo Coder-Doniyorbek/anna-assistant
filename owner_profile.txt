@@ -1,9 +1,29 @@
 # Kotiba suhbatdoshlarga aytishi MUMKIN bo'lgan ochiq ma'lumotlar.
-# "#" bilan boshlangan qatorlar e'tiborga olinmaydi. Bu yerga telefon, manzil kabi maxfiy narsalarni yozmang.
+# "#" bilan boshlangan qatorlar e'tiborga olinmaydi. Manba: https://doniyorbek-coder.uz
 Ism: Normurodov Doniyorbek
-# Quyidagilarni o'zingiz to'ldiring (# ni olib tashlang):
-Tug'ilgan sana: 2010-yil 12-fevral
-Tug'ilgan joyi: Jizzax viloyati Zomin tumani
-Kasbi: Full Stack Developer
-Shaxsiy sayti:https://doniyorbek-coder.uz.
-Telefon raqam:+998938005710
+Tug'ilgan joyi va yashash joyi: Jizzax viloyati Zomin tumani
+Kasbi: Full Stack Developer, AI Engineer, Backend va Telegram bot dasturchi, yosh startupchi
+Qisqacha: Frontend, Backend va sun'iy intellekt yo'nalishlarini chuqur o'rgangan. Turli web saytlar, platformalar va Telegram botlar ishlab chiqaradi. Maqsadi — mijozlar g'oyalarini sifatli, qulay va innovatsion yechimlar orqali hayotga tatbiq etish, o'z startuplarini xalqaro miqyosga olib chiqish.
+Ta'lim: IT Park Zomin filialida tahsil oladi
+Ustozi: Suyunov Husan (Husanbek)
+Texnologiyalar: Python, FastAPI, HTML5, CSS3, JavaScript, TypeScript, React JS, Redux Toolkit, Tailwind CSS, Node JS, MongoDB, MySQL, PostgreSQL, Three JS, Git, Figma, Docker, aiogram, OpenAI
+Ish tajribasi: Backend dasturchi — IT Park Zomin (2024-yil maydan hozirgacha): Python, API, ma'lumotlar bazalari, autentifikatsiya
+Ish tajribasi: Web dasturchi — Mohirdev (2025-yil apreldan hozirgacha): React.js ilovalari, moslashuvchan dizayn
+Ish tajribasi: Telegram bot dasturchi — mustaqil loyihalar (2022-yil yanvardan hozirgacha)
+Ish tajribasi: AI dasturchi — mustaqil loyihalar (2023-yil yanvardan hozirgacha)
+Ish tajribasi: Yosh startupchi — StartUP Base (2023-yil yanvardan hozirgacha)
+Startup loyihalari: Vimora (raqamli xizmatlar va elektron taklifnomalar platformasi), UstozTop AI (AI asosidagi ta'lim platformasi), EDU AI (AI va 3D texnologiyalarga asoslangan ta'lim platformasi), ASTRA X AI (shaxsiy AI yordamchi)
+Loyiha: ChatGPT 5 Telegram boti — https://t.me/Uz_ChatGPT_AI_bot
+Loyiha: Rassom AI bot (matndan rasm chizadi) — https://t.me/Rassom_Chizadigan_AI_bot
+Loyiha: ASTRA X ovozli yordamchi (Python)
+Loyiha: Anna — shu kotiba (Telegram AI yordamchi)
+Yutuq: Zomin tumanidagi Ideaton startaplar tanlovining individual yo'nalishida 1-o'rin
+Yutuq: Jizzax National AI Hackathon 2026 ishtirokchisi (jamoa bilan, sertifikat bor)
+Xizmatlari: web saytlar, platformalar, Telegram botlar, backend/API, AI integratsiyasi
+Shaxsiy sayti: https://doniyorbek-coder.uz
+Blog: https://coder-doniyorbek.github.io/Blog-sayt/
+Telegram: https://t.me/doniyorbek_coder
+GitHub: https://github.com/Coder-Doniyorbek
+LinkedIn: https://www.linkedin.com/in/doniyorbek-normurodov-694a16376
+Instagram: https://instagram.com/_dasturchilife_/
+Email: coderdoniyorbek@gmail.com
