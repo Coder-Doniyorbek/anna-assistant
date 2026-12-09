@@ -14,6 +14,7 @@ from telethon.tl import types
 
 import ai
 import archive
+import assistant
 import availability
 import backup
 import bio_updater
@@ -56,7 +57,7 @@ HELP = (
     "<b>Hisobot va nazorat</b>\n"
     "/report — bugungi hisobot (har kuni kechqurun avtomatik ham keladi)\n"
     "/usage — bugungi AI sarfi va limitlar\n"
-    "/health — baza (Drive), OpenAI, Telegram holati\n"
+    "/health — baza (Drive), AI (Claude), Telegram holati\n"
     "/xotira — server xotirasi: qancha ishlatilyapti va jami qancha bor\n\n"
     "<b>Saqlash</b>\n"
     "/save &lt;havola&gt; — kanal/guruh xabaridagi mediani Saqlangan xabarlaringizga joylaydi. "
@@ -64,6 +65,14 @@ HELP = (
     "/save @botnomi [5] — bot/odam chatidagi oxirgi media (yuklab olish yopilgan bo'lsa ham)\n"
     "<code>.saqla</code> — istalgan chatda kerakli xabarga reply qilib yozing: media Saqlangan "
     "xabarlarga tushadi, buyruq o'chadi\n\n"
+    "<b>🧠 Shaxsiy yordamchi (Claude)</b>\n"
+    "Botga oddiy yozing yoki ayting — Claude chatidagidek bajaradi: savolga javob (kerak bo'lsa internetdan "
+    "qidiradi), xat/post yozish, tarjima, hisob, reja. Rasm yuborsangiz — ko'radi («bu nima?», «matnini o'qi»).\n"
+    "🎨 «mushuk rasmini chizib ber» — rasm yaratadi\n"
+    "⏰ «ertaga 6:30 da uyg'ot» — «✅ Uyg'ondim» bosmaguningizcha har daqiqada jiringlaydi "
+    "(2-akkaunt ulangan bo'lsa — telefoningizga Telegram qo'ng'irog'i ham qiladi)\n"
+    "🔔 «soat 15 da Aliga qo'ng'iroqni eslat», «har kuni 22:00 da dori ichishni eslat»\n"
+    "/budilnik — ro'yxat; bekor qilish: «budilniklarni o'chir»\n\n"
     "<b>🔎 Chatlardan qidirish</b>\n"
     "Botga oddiy yozing yoki ayting — istalgan narsani topadi: «Ali menga tashlagan usernameni top», "
     "«Vali yuborgan manzilni topib ber», «Sardor kecha tashlagan pdf faylni qidir», "
@@ -1422,6 +1431,8 @@ async def _dont_understand(event) -> None:
     """Hech bir amalga mos kelmagan matn — nima qilish mumkinligini ko'rsatamiz."""
     await event.respond(
         "🤔 Tushunmadim. Men quyidagilarni qila olaman:\n\n"
+        "🧠 <b>Istalgan topshiriq</b> — savol, matn, tarjima, «rasm chizib ber», «ertaga 7 da uyg'ot», "
+        "«soat 3 da eslat»\n"
         "▶️ <b>YouTube'dan yuklash</b> — video havolasini yuboring, sifatini tanlaysiz\n"
         "📥 <b>Instagram'dan yuklash</b> — post, reels yoki storis havolasini yuboring\n"
         "🎵 <b>TikTok'dan yuklash</b> — video havolasini yuboring (suv belgisiz)\n"
@@ -1430,6 +1441,70 @@ async def _dont_understand(event) -> None:
         "💰 <b>Buxgalter</b> — «nonga 25 ming ishlatdim», «Alidan 200 ming oldim»\n"
         "✍️ <b>Javob yozish</b> — xulosa xabariga <i>reply</i> qiling yoki «✍️ Javob berish» tugmasi\n\n"
         "Yoki pastdagi tugmali menyudan foydalaning (/menu).", parse_mode="html")
+
+
+async def _assist(event, text: str, image: tuple[bytes, str] | None = None) -> None:
+    """🧠 Topshiriqni Claude chatidagidek bajaradi: savol, matn, rasm chizish, budilnik, eslatma..."""
+    import usage
+
+    ok, reason = await usage.owner_ok()
+    if not ok:
+        await event.respond(f"⚠️ AI hozir ishlamaydi: {reason}")
+        return
+    status = await event.respond("🧠 O'ylayapman...")
+    try:
+        async with ctx.bot.action(event.chat_id, "typing"):
+            res = await assistant.handle(event.sender_id, text, image)
+    except Exception as e:
+        log.warning("Yordamchi topshiriqni bajarmadi (%s: %s)", type(e).__name__, str(e)[:200])
+        await status.edit("❌ Hozir bajara olmadim (AI javob bermadi). Birozdan keyin qayta urinib ko'ring.")
+        return
+    await usage.record_owner("task", res.get("tokens", 0))
+    try:
+        await status.delete()
+    except Exception:
+        pass
+    if res.get("image"):
+        f = io.BytesIO(res["image"])
+        f.name = "rasm.jpg"
+        await event.respond(res["text"][:1000], file=f)
+        return
+    await send_long(event.respond, res["text"] or "🤔", parse_mode=None)
+
+
+async def alarm_ring(alarm: dict, text: str, final: bool) -> None:
+    """⏰ Budilnik/eslatma xabari (assistant.run chaqiradi). Har yangi jiringlash oldingisini o'chiradi —
+    chat to'lib ketmaydi, lekin har safar yangi bildirishnoma (ovoz) keladi."""
+    buttons = None if final else [[Button.inline("✅ Uyg'ondim", f"wake:{alarm['id']}".encode()),
+                                   Button.inline("😴 5 daqiqa", f"snooze:{alarm['id']}".encode())]]
+    msg = await ctx.bot.send_message(alarm["uid"], text, buttons=buttons)
+    old = assistant._last_ring_msg.pop(alarm["id"], None)
+    if not final:
+        assistant._last_ring_msg[alarm["id"]] = msg
+    if old is not None:
+        try:
+            await old.delete()
+        except Exception:
+            pass
+
+
+async def alarm_call(alarm: dict) -> None:
+    """📞 2-akkaunt ulangan bo'lsa — asosiy akkauntga haqiqiy Telegram qo'ng'irog'i (telefon jiringlaydi)."""
+    import tg_call
+
+    second = ctx.users.get(2)
+    if second is None or not second.is_connected() or alarm["uid"] != ctx.main_owner:
+        return
+    me = await ctx.user.get_me()
+    target = me.username or alarm["uid"]
+    try:
+        await tg_call.ring(second, target)
+    except ValueError:
+        # 2-akkaunt asosiy akkauntni "tanimaydi" (username yo'q va kontaktda emas) — bir marta aytamiz
+        if not assistant._last_ring_msg.get("_call_hint"):
+            assistant._last_ring_msg["_call_hint"] = True
+            await ctx.bot.send_message(alarm["uid"], "ℹ️ 2-akkaunt sizga qo'ng'iroq qila olmadi: asosiy akkauntni "
+                                                     "2-akkaunt kontaktlariga qo'shing yoki username qo'ying.")
 
 
 async def _send_as_owner(chat_id: int, text: str, event, slot: int = 1) -> None:
@@ -1651,7 +1726,8 @@ BOT_COMMANDS = [
     ("online", "🟢 Online ko'rinish: on | off"),
     ("yangixabar", "📩 «Yangi xabar» bildirishnomalari: on | off"),
     ("usage", "💸 Bugungi AI sarfi va limitlar"),
-    ("health", "🩺 Baza, OpenAI, Telegram holati"),
+    ("health", "🩺 Baza, AI, Telegram holati"),
+    ("budilnik", "⏰ Budilnik va eslatmalar ro'yxati"),
     ("xotira", "🧠 Server xotirasi: ishlatilgan / jami"),
     ("tags", "🏷 Kontakt turlari ro'yxati"),
     ("tag", "🏷 Tur berish: /tag @user oila|mijoz|dost"),
@@ -3503,12 +3579,44 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if finder.looks_like_search(text):
             await _run_find(event, text)
             return
-        if not config.FINANCE_ENABLED:
-            await event.respond("Qidirish uchun ayting, masalan: «Ali yuborgan manzilni topib ber».")
+        if assistant.looks_like_task(text) or not config.FINANCE_ENABLED:
+            await _assist(event, text)
             return
         if not await _fin_record(event, text, "voice"):
-            await event.respond("Bu kirim-chiqimga o'xshamadi. Masalan: «nonga 25 ming ishlatdim» "
-                                "yoki «Alidan 200 ming oldim».")
+            await _assist(event, text)   # kirim-chiqim emas — 🧠 yordamchi bajaradi (savol, rasm, budilnik...)
+
+    # 🧠 Egasi botga rasm yuborsa — yordamchi ko'radi (izohdagi topshiriq bilan: «bu nima?», «tarjima qil»)
+    @_on(events.NewMessage(func=lambda e: is_owner(e) and e.photo))
+    async def _assist_photo(event):
+        if tg_login.busy():
+            return
+        try:
+            data = await event.download_media(file=bytes)
+        except Exception as e:
+            log.warning("Rasm yuklanmadi (%s)", type(e).__name__)
+            await event.respond("❌ Rasmni yuklab bo'lmadi.")
+            return
+        await _assist(event, event.raw_text or "", image=(data, "image/jpeg"))
+
+    @_on(events.NewMessage(pattern=r"^/(budilnik|alarms|eslatmalar)$", func=is_owner))
+    async def _alarms_cmd(event):
+        await event.respond(await assistant.list_text(event.sender_id))
+
+    @_on(events.CallbackQuery(pattern=rb"^(wake|snooze):", func=is_owner))
+    async def _alarm_button(event):
+        action, _, alarm_id = event.data.decode().partition(":")
+        text = await (assistant.ack(alarm_id) if action == "wake" else assistant.snooze(alarm_id))
+        await event.answer(text[:190])
+        msg = assistant._last_ring_msg.pop(alarm_id, None)
+        try:
+            await event.edit(text, buttons=None)
+        except Exception:
+            await event.respond(text)
+        if msg is not None and getattr(msg, "id", None) != event.message_id:
+            try:
+                await msg.delete()
+            except Exception:
+                pass
 
     @_on(events.NewMessage(pattern=r"^/fin$", func=is_owner))
     async def _fin(event):
@@ -3642,7 +3750,7 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             pass  # panel o'zgarmagan bo'lsa Telegram xato qaytaradi — e'tiborsiz
 
     # Oddiy matn: tugma orqali yoki xulosaga reply qilib javob yozish
-    @_on(events.NewMessage(func=lambda e: is_owner(e) and e.text and not e.text.startswith("/")
+    @_on(events.NewMessage(func=lambda e: is_owner(e) and e.text and not e.text.startswith("/") and not e.photo
                               and e.raw_text.strip() not in MENU_TEXTS))
     async def _plain(event):
         if tg_login.busy():
@@ -3713,11 +3821,15 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         if chat_id is None and ONLY_REF_RE.match(event.text or ""):
             await _dont_understand(event)
             return
+        # 🧠 Aniq topshiriq (budilnik, eslatma, rasm, savol) -> yordamchi
+        if chat_id is None and assistant.looks_like_task(event.text):
+            await _assist(event, event.text)
+            return
         # Hech kimga javob kutilmayapti -> balki bu kirim-chiqim ("nonga 25 ming ishlatdim")
         if chat_id is None and config.FINANCE_ENABLED and await _fin_record(event, event.text, "text"):
             return
         if chat_id is None:
-            await _dont_understand(event)
+            await _assist(event, event.text)   # qolgan hamma narsani Claude chatidagidek bajaradi
             return
         _awaiting_reply.pop("chat", None)
         await _send_as_owner(chat_id, event.text, event, slot)

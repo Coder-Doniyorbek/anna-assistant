@@ -7,6 +7,7 @@ import sys
 
 import ai
 import archive
+import assistant
 import backup
 import channels
 import cold
@@ -262,7 +263,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
     control_bot.ctx.monitor = monitor
 
     try:
-        await bot.send_message(me.id, "🟢 Anna ishga tushdi. Pastdagi tugmalardan foydalaning.",
+        await bot.send_message(me.id, "🟢 Anna ishga tushdi (v2). Pastdagi tugmalardan foydalaning.",
                                buttons=control_bot.main_keyboard())
     except Exception:
         log.warning("Botdan xabar yuborib bo'lmadi — Telegram'da @%s ga /start bosing", bot_me.username)
@@ -274,6 +275,7 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
         supervise_once("2-akkauntni ulash", control_bot.restore_second()),
         supervise("Online holat", keep_online(user)),
         supervise("Holat nazorati", monitor.run()),
+        supervise("Budilnik va eslatmalar", assistant.run(control_bot.alarm_ring, control_bot.alarm_call)),
     ]
     if config.SINGLE_INSTANCE:
         if startup_hb is not None and not startup_hb.done():

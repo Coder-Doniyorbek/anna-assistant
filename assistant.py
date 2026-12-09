@@ -11,6 +11,7 @@ Budilnik va eslatmalar bazada saqlanadi — dastur qayta ishga tushsa ham yo'qol
 import asyncio
 import logging
 import random
+import re
 import secrets
 import time
 import urllib.parse
@@ -36,6 +37,18 @@ _last_ring_msg: dict[str, object] = {}  # budilnik id -> oxirgi jiringlash xabar
 
 def now() -> datetime:
     return datetime.now(_TZ)
+
+
+# Aniq topshiriq belgilari: kirim-chiqim (buxgalter) tahlilidan OLDIN yordamchiga beriladi
+_TASK_RE = re.compile(
+    r"uy[gģ][`'ʻ’‘]?o?t|budilnik|turg[`'ʻ’‘]?az|eslat|rasm|surat|chiz(?:ib|ing|gin|sang|a\b)|logo|tasvir|"
+    r"разбуди|будильник|напомни|нарисуй|картин|wake\s+me|remind|alarm|draw|image|picture|"
+    r"\?\s*$|^(?:nima|qanday|qachon|qayer|nega|kim|qancha|necha|qaysi|что|как|почему|кто|what|how|why|who)\b",
+    re.IGNORECASE)
+
+
+def looks_like_task(text: str) -> bool:
+    return bool(_TASK_RE.search((text or "").strip()))
 
 
 # ---------- Claude: topshiriqni tushunish va bajarish ----------
