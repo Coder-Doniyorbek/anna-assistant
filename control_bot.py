@@ -388,6 +388,13 @@ def owner_id() -> int:
     return ctx.owner_id
 
 
+async def send_mode_notice(text: str, slot: int = 1, offer_auto: bool = False, silent: bool = False) -> None:
+    """🔔 Rejim haqida xabar; o'chiq bo'lsa — «Aqlli rejimni yoqish» tugmasi bilan."""
+    head = "cfg" if slot == 1 else f"cfg{slot}"
+    buttons = [[Button.inline("🤖 Aqlli rejimni yoqish", f"{head}:mode_auto".encode())]] if offer_auto else None
+    await ctx.bot.send_message(ctx.owner_id, text, parse_mode="html", buttons=buttons, silent=silent)
+
+
 def _who(name: str, username: str | None, chat_id: int) -> str:
     who = f"<b>{html.escape(name or 'Nomaʼlum')}</b>"
     if username:

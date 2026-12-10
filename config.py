@@ -176,6 +176,8 @@ BRIEFING_VOICE = _bool("BRIEFING_VOICE", False)   # ovozli ham yuborilsinmi (Voi
 
 # --- 🤝 Va'dalarni eslatish: "ertaga yuboraman" kabi yozsangiz — eslatma qo'yiladi (promises.py) ---
 PROMISES_ENABLED = _bool("PROMISES_ENABLED", True)
+# Avtojavob shuncha soatdan ko'p o'chiq tursa — egasiga eslatiladi (har shuncha soatda). 0 — eslatmaydi
+MODE_OFF_REMIND_HOURS = _float("MODE_OFF_REMIND_HOURS", 3)
 
 # --- 📱 Telegram Mini App (webapp.py): server manzili + /app, masalan https://anna.example.uz/app ---
 WEBAPP_URL = _str("WEBAPP_URL")

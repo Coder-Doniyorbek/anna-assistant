@@ -235,8 +235,36 @@ async def get_mode() -> str:
     return "on"
 
 
+_mode_listeners: list = []
+
+
+def on_mode_change(callback) -> None:
+    """callback(slot, old, new) — rejim o'zgarganda chaqiriladi (modewatch: egasiga xabar)."""
+    _mode_listeners.append(callback)
+
+
 async def set_mode(mode: str) -> None:
+    old = await get_mode()
     await _get_db().settings.update_one({"_id": _sid("mode")}, {"$set": {"value": mode}}, upsert=True)
+    if old == mode:
+        return
+    await set_mode_since(time.time())
+    slot = ARC_SLOT.get()
+    for cb in list(_mode_listeners):
+        try:
+            asyncio.get_running_loop().create_task(cb(slot, old, mode))
+        except Exception as e:
+            log.warning("Rejim o'zgarishi xabari yuborilmadi (%s)", type(e).__name__)
+
+
+async def set_mode_since(ts: float) -> None:
+    await _get_db().settings.update_one({"_id": _sid("mode_since")}, {"$set": {"value": ts}}, upsert=True)
+
+
+async def get_mode_since() -> float:
+    """Joriy rejim qachondan beri turibdi (unix vaqt). Noma'lum bo'lsa — 0."""
+    doc = await _get_db().settings.find_one({"_id": _sid("mode_since")})
+    return float(doc["value"]) if doc else 0.0
 
 
 async def is_enabled() -> bool:
