@@ -43,6 +43,9 @@ def now() -> datetime:
 _TASK_RE = re.compile(
     r"uy[gģ][`'ʻ’‘]?o?t|budilnik|turg[`'ʻ’‘]?az|eslat|rasm|surat|chiz(?:ib|ing|gin|sang|a\b)|logo|tasvir|"
     r"разбуди|будильник|напомни|нарисуй|картин|wake\s+me|remind|alarm|draw|image|picture|"
+    r"\w+(?:ga|ka|qa)\s+(?:yoz|ayt|yubor|xabar|jo[`'ʻ’‘]?nat)|\b(?:yoz|ayt)(?:ib\s+qo[`'ʻ’‘]?y|gin)\b|"
+    r"напиши|скажи|передай|отправь|\b(?:tell|text|message)\s+\w+|"
+    r"\breja(?:m|lar)|jadval|uchrashuv|расписан|планы|agenda|schedule|"
     r"\?\s*$|^(?:nima|qanday|qachon|qayer|nega|kim|qancha|necha|qaysi|что|как|почему|кто|what|how|why|who)\b",
     re.IGNORECASE)
 
@@ -65,9 +68,17 @@ Amallar ("action"):
 - "image" — rasm chizish/yaratish/generatsiya: "rasm chizib ber", "logotip yasa", "нарисуй".
 - "list" — budilnik va eslatmalar ro'yxati.
 - "cancel" — budilnik/eslatmani bekor qilish.
+- "send" — egasining Telegram akkauntidan kimgadir xabar yuborish: "Alisherga yoz: 10 daqiqa kechikaman",
+  "onamga ayt, kechqurun boraman", "напиши Саше что опоздаю". "to" — kimga (ism, familiya yoki @username,
+  qanday aytilgan bo'lsa), "text" — yuboriladigan TAYYOR xabar: egasi nomidan, birinchi shaxsda, o'sha odamga
+  murojaat qilib, tabiiy ohangda ("Alisherga ayt kechikaman" -> "Alisher, 10 daqiqa kechikaman"). Yuborishdan
+  oldin egasi tasdiqlaydi.
+- "agenda" — kun rejasi: "bugun nima rejam bor", "ertaga qanaqa uchrashuvlar bor", "jadvalim". "day": "YYYY-MM-DD".
 
 JSON maydonlari:
-{{"action": "answer|alarm|reminder|image|list|cancel",
+{{"action": "answer|alarm|reminder|image|list|cancel|send|agenda",
+  "to": "",                          (send: kimga)
+  "day": "",                         (agenda: qaysi kun, YYYY-MM-DD)
   "text": "answer: to'liq javob; alarm/reminder: nima uchun (qisqa, masalan 'Ishga turish'); image: rasm ostiga qisqa izoh",
   "at": "YYYY-MM-DD HH:MM",          (alarm/reminder: {tz} vaqti, albatta KELAJAKDA)
   "repeat": "once|daily",            ("har kuni" deyilsa daily)
@@ -79,7 +90,7 @@ Qoidalar:
   "30 daqiqadan keyin" — hozirgi vaqtga qo'sh. Vaqt umuman aytilmagan bo'lsa — "answer" bilan so'ra.
 - Egasi qaysi tilda yozsa, o'sha tilda javob ber. Formatlashsiz oddiy matn yoz (markdown **, #, jadval yo'q);
   ro'yxat uchun "•" yoki raqam ishlat.
-- Video yaratish, kimgadir xabar yuborish, qo'ng'iroq qilish kabi QILA OLMAYDIGAN ishni qilgandek ko'rsatma —
+- Video yaratish, qo'ng'iroq qilish kabi QILA OLMAYDIGAN ishni qilgandek ko'rsatma —
   rostini ayt va qo'lingdan keladigan yaqin yechimni taklif qil (masalan, video uchun ssenariy yoki rasm).
 - Budilnik QANDAY uyg'otadi (so'rashsa aniq tushuntir): vaqti kelganda bot Telegramda "⏰ UYG'ONING!" xabarini
   yuboradi va "✅ Uyg'ondim" bosilmaguncha HAR DAQIQADA yangi xabar yuboradi — har biri telefonda bildirishnoma
@@ -170,6 +181,16 @@ async def handle(uid: int, text: str, image: tuple[bytes, str] | None = None) ->
         out["text"] = await list_text(uid)
     elif action == "cancel":
         out["text"] = await cancel(uid, str(data.get("cancel") or ""))
+    elif action == "send":
+        to = " ".join(str(data.get("to") or "").split())[:80]
+        if not to or not reply:
+            out["text"] = "🤔 Kimga va nima yozishni tushunmadim. Masalan: «Alisherga yoz: 10 daqiqa kechikaman»."
+            out["action"] = "answer"
+        else:
+            out["send"] = {"to": to, "text": reply[:2000]}
+            out["text"] = f"📤 {to}: {reply}"
+    elif action == "agenda":
+        out["text"] = await agenda_text(uid, str(data.get("day") or ""))
     elif not reply:
         raise ValueError(f"AI bo'sh javob qaytardi: {data!r}")
     _remember(uid, config.ASSISTANT_NAME, out["text"])
@@ -266,6 +287,34 @@ async def list_text(uid: int) -> str:
         rep = " (har kuni)" if a["repeat"] == "daily" else ""
         lines.append(f"{i}. {icon} {_fmt(a['at'])}{rep}" + (f" — {a['text']}" if a.get("text") else ""))
     return "\n".join(lines)
+
+
+async def agenda_text(uid: int, day: str) -> str:
+    """📅 Kun rejasi: kalendardagi tadbirlar + shu kungi budilnik va eslatmalar (daily ham)."""
+    import calendar_ics
+    import meetings
+
+    t = now()
+    try:
+        d = datetime.strptime(day.strip()[:10], "%Y-%m-%d").date()
+    except ValueError:
+        d = t.date()
+    label = meetings.day_label(d, t.date())
+    rows: list[tuple[str, str]] = []
+    events = await calendar_ics.events_on(d)
+    for ev in events or []:
+        rows.append((f"{ev.start:%H:%M}–{ev.end:%H:%M}" if ev.start else "kun bo'yi", f"📅 {ev.title}"))
+    for a in await mine(uid):
+        at = datetime.fromtimestamp(a["at"], _TZ)
+        if at.date() == d or (a.get("repeat") == "daily" and at.date() <= d):
+            icon = "⏰" if a["kind"] == "alarm" else "🔔"
+            rows.append((f"{at:%H:%M}", f"{icon} {a.get('text') or ('Uyg‘onish' if a['kind'] == 'alarm' else 'Eslatma')}"))
+    rows.sort(key=lambda r: (r[0] != "kun bo'yi", r[0]))
+    head = f"🗓 {label[0].upper()}{label[1:]}"
+    if not rows:
+        note = "" if events is not None else "\n(Kalendar ulanmagan — faqat eslatmalar ko'rildi)"
+        return f"{head}: rejada hech narsa yo'q — bo'sh kun ✨{note}"
+    return head + ":\n" + "\n".join(f"• {when} — {what}" for when, what in rows)
 
 
 async def cancel(uid: int, which: str) -> str:

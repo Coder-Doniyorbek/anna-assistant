@@ -293,7 +293,9 @@ Javobni FAQAT quyidagi JSON ko'rinishida qaytar:
   "urgent": true yoki false,      (faqat haqiqatan shoshilinch bo'lsa true)
   "call_owner": true yoki false,  (faqat SHU xabarda suhbatdosh {OWNER_CALL_NAME}ni chaqirishni so'rasa/rozi bo'lsa true)
   "spam": true yoki false,        (faqat aniq spam/reklama/firibgarlik bo'lsa true)
-  "reply_to": 0                   (javob kutayotgan xabarlar ro'yxatidagi raqam; ro'yxat bo'lmasa 0)
+  "reply_to": 0,                  (javob kutayotgan xabarlar ro'yxatidagi raqam; ro'yxat bo'lmasa 0)
+  "meeting": ""                   (faqat "Uchrashuv belgilash" berilgan va suhbatdosh aniq vaqtni tanlagan bo'lsa:
+                                   "YYYY-MM-DD HH:MM"; aks holda bo'sh)
 }}"""
 
 
@@ -363,6 +365,7 @@ async def generate(history: list[dict], context: str = "") -> dict:
         "call_owner": data.get("call_owner") is True,
         "spam": data.get("spam") is True,
         "reply_to": _as_index(data.get("reply_to")),
+        "meeting": str(data.get("meeting") or "").strip(),
         "tokens": tokens,
     }
 

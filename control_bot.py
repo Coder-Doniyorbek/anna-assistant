@@ -74,6 +74,7 @@ HELP = (
     "🔔 «soat 15 da Aliga qo'ng'iroqni eslat», «har kuni 22:00 da dori ichishni eslat»\n"
     "/budilnik — ro'yxat; bekor qilish: «budilniklarni o'chir»\n"
     "/brifing — ertalabki brifing: ob-havo, bugungi rejalar, eslatmalar (har kuni ertalab o'zi ham keladi)\n"
+    "/javobsiz — bugun kimga javob berilmagani (har kuni kechqurun o'zi ham keladi)\n"
     "🤝 Chatda «ertaga yuboraman» kabi va'da bersangiz — Anna o'zi eslatma qo'yadi\n\n"
     "<b>🔎 Chatlardan qidirish</b>\n"
     "Botga oddiy yozing yoki ayting — istalgan narsani topadi: «Ali menga tashlagan usernameni top», "
@@ -386,6 +387,27 @@ async def send_promise(text: str, item_id: str) -> None:
 
 def owner_id() -> int:
     return ctx.owner_id
+
+
+def main_client():
+    return getattr(ctx, "user", None)
+
+
+async def send_meeting(chat_id: int, name: str, username: str | None, when, summary: str, slot: int = 1) -> None:
+    """📅 Suhbatdosh uchrashuv vaqtini tanladi — egasiga tasdiq kartasi."""
+    import meetings
+    from datetime import datetime
+
+    now = datetime.now(meetings.tz())
+    text = (f"📅 <b>Uchrashuv so'rovi</b>\n{_who(name, username, chat_id)}\n"
+            f"🕒 <b>{html.escape(meetings.when_label(when, now))}</b> ({config.MEETING_MINUTES} daqiqa)")
+    if summary:
+        text += f"\n\n📝 {html.escape(summary)}"
+    data = f"{slot}:{chat_id}:{int(when.timestamp())}"
+    await ctx.bot.send_message(ctx.owner_id, text, parse_mode="html", buttons=[
+        [Button.inline("✅ Tasdiqlash", f"mt:ok:{data}".encode()),
+         Button.inline("❌ Rad etish", f"mt:no:{data}".encode())],
+        [Button.inline("✍️ O'zim javob beraman", f"mt:me:{data}".encode())]])
 
 
 async def send_mode_notice(text: str, slot: int = 1, offer_auto: bool = False, silent: bool = False) -> None:
@@ -1490,12 +1512,93 @@ async def _assist(event, text: str, image: tuple[bytes, str] | None = None) -> N
         await status.delete()
     except Exception:
         pass
+    if res.get("send"):
+        await _offer_send(event, res["send"]["to"], res["send"]["text"])
+        return
     if res.get("image"):
         f = io.BytesIO(res["image"])
         f.name = "rasm.jpg"
         await event.respond(res["text"][:1000], file=f)
         return
     await send_long(event.respond, res["text"] or "🤔", parse_mode=None)
+
+
+# ---------- 📤 ovozli/matnli buyruq bilan kimgadir xabar yuborish (egasi tasdiqlaydi) ----------
+_pending_sends: dict[str, dict] = {}
+SEND_TTL = 3600
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[`'ʻ’‘ʼ]", "", (text or "").lower().lstrip("@")).strip()
+
+
+def match_people(query: str, people: list[tuple[int, str, str | None]]) -> list[tuple[int, str, str | None]]:
+    """people: [(id, ism, username)] (yangi chatlar oldin). Mos kelganlar, eng moslari oldin (ko'pi bilan 5)."""
+    q = _norm(query)
+    variants = [q] + [q[:-len(sfx)] for sfx in ("ga", "ka", "qa", "ni") if q.endswith(sfx) and len(q) - len(sfx) >= 3]
+    scored = []
+    for order, (uid, name, username) in enumerate(people):
+        n, u = _norm(name), _norm(username or "")
+        words = n.split()
+        best = 0
+        for v in variants:
+            if not v:
+                continue
+            if v == u or v == n:
+                best = max(best, 4)
+            elif len(v) >= 3 and any(w.startswith(v) or v.startswith(w) and len(w) >= 3 for w in words):
+                best = max(best, 3 if all(x in n for x in v.split()) else 2)
+            elif len(v) >= 3 and (v in n or (u and v in u)):
+                best = max(best, 1)
+        if best:
+            scored.append((-best, order, (uid, name, username)))
+    scored.sort()
+    top = [p for _, _, p in scored]
+    if scored and len(scored) > 1 and scored[0][0] < scored[1][0]:
+        return top[:1]   # bittasi aniq yaxshiroq mos keldi
+    return top[:5]
+
+
+async def _people(limit: int = 300) -> list[tuple[int, str, str | None]]:
+    out = []
+    async for d in ctx.user.iter_dialogs(limit=limit):
+        ent = d.entity
+        if not d.is_user or getattr(ent, "bot", False) or getattr(ent, "deleted", False) or getattr(ent, "is_self", False):
+            continue
+        name = " ".join(p for p in (ent.first_name, ent.last_name) if p)
+        if name or ent.username:
+            out.append((ent.id, name or ent.username, ent.username))
+    return out
+
+
+async def _offer_send(event, to: str, text: str) -> None:
+    import secrets
+
+    try:
+        found = match_people(to, await _people())
+    except Exception as e:
+        log.warning("Kontaktlar o'qilmadi (%s)", type(e).__name__)
+        found = []
+    if not found:
+        await event.respond(f"🤷 «{to}» chatlaringiz orasidan topilmadi. Ismini boshqacha ayting yoki @username yozing.")
+        return
+    now = time.time()
+    for k in [k for k, v in _pending_sends.items() if now - v["ts"] > SEND_TTL]:
+        _pending_sends.pop(k, None)
+    token = secrets.token_hex(4)
+    _pending_sends[token] = {"text": text, "people": found, "ts": now}
+    body = f"📤 <b>Yuboraymi?</b>\n\n<i>{html.escape(text)}</i>\n\n"
+    if len(found) == 1:
+        uid, name, username = found[0]
+        body += f"Kimga: {_who(name, username, uid)}"
+        rows = [[Button.inline("✅ Yuborish", f"snd:{token}:0".encode()),
+                 Button.inline("❌ Bekor", f"snd:{token}:x".encode())]]
+    else:
+        body += f"«{html.escape(to)}» bir nechta — kimga yuboray?"
+        rows = [[Button.inline(f"👤 {name}" + (f" (@{username})" if username else ""), f"snd:{token}:{i}".encode())]
+                for i, (_, name, username) in enumerate(found)]
+        rows.append([Button.inline("❌ Bekor", f"snd:{token}:x".encode())])
+    await event.respond(body, parse_mode="html", buttons=rows)
 
 
 async def alarm_ring(alarm: dict, text: str, final: bool) -> None:
@@ -1715,6 +1818,7 @@ async def _open_dm(event, arg: str) -> None:
 BOT_COMMANDS = [
     ("status", "📊 Holat va boshqaruv paneli"),
     ("auto", "🤖 Aqlli rejim — faqat band bo'lganda javob"),
+    ("javobsiz", "🔁 Javobsiz qolganlar"),
     ("on", "🟢 Kotiba doim javob beradi"),
     ("off", "⚪️ Avtojavobni o'chirish"),
     ("report", "📈 Bugungi hisobot"),
@@ -3654,6 +3758,83 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
             await event.edit(buttons=None)
         except Exception:
             pass
+
+    @_on(events.CallbackQuery(pattern=rb"^mt:(ok|no|me):", func=is_owner))
+    async def _meeting_cb(event):
+        import meetings
+        import userbot
+        from datetime import datetime, timedelta
+
+        _, choice, slot, chat_id, ts = event.data.decode().split(":")
+        slot, chat_id = int(slot), int(chat_id)
+        now = datetime.now(meetings.tz())
+        when = datetime.fromtimestamp(int(ts), meetings.tz())
+        client = ctx.users.get(slot)
+        msg = await event.get_message()
+        raw = msg.raw_text if msg else ""
+        base = html.escape(raw)
+        if choice == "me":
+            await event.answer("Mayli, o'zingiz yozasiz")
+            await event.edit(base + "\n\n✍️ <i>O'zingiz javob berasiz</i>", parse_mode="html", buttons=None)
+            return
+        if client is None:
+            await event.answer("Akkaunt ulanmagan", alert=True)
+            return
+        try:
+            if choice == "ok":
+                await userbot.send_as_anna(client, chat_id, meetings.confirmed_text(when, now))
+                remind = when - timedelta(minutes=config.MEETING_REMIND_MINUTES)
+                if remind > now:
+                    lines = raw.split("\n")
+                    who = lines[1].split("  ")[0].strip() if len(lines) > 1 else ""
+                    await assistant.add(ctx.owner_id, "reminder", remind,
+                                        f"📅 {who or 'Uchrashuv'}: {when:%H:%M} da uchrashuv")
+                note = f"✅ <b>Tasdiqlandi.</b> Suhbatdoshga yozildi, {config.MEETING_REMIND_MINUTES} daqiqa oldin eslataman."
+            else:
+                await userbot.send_as_anna(client, chat_id, meetings.declined_text())
+                note = "❌ <b>Rad etildi.</b> Suhbatdoshdan boshqa vaqt so'raldi."
+        except Exception as e:
+            log.warning("Uchrashuv javobi yuborilmadi (%s: %s)", type(e).__name__, e)
+            await event.answer("❌ Xabar yuborilmadi", alert=True)
+            return
+        await event.answer("✅ Bajarildi")
+        await event.edit(base + "\n\n" + note, parse_mode="html", buttons=None)
+
+    @_on(events.CallbackQuery(pattern=rb"^snd:", func=is_owner))
+    async def _send_cb(event):
+        _, token, choice = event.data.decode().split(":")
+        item = _pending_sends.get(token)
+        if item is None:
+            await event.answer("Bu so'rov eskirgan — qaytadan ayting", alert=True)
+            await event.edit(buttons=None)
+            return
+        if choice == "x":
+            _pending_sends.pop(token, None)
+            await event.answer("Bekor qilindi")
+            await event.edit("❌ Yuborilmadi.", buttons=None)
+            return
+        uid, name, username = item["people"][int(choice)]
+        try:
+            await ctx.user.send_message(uid, item["text"])
+        except Exception as e:
+            log.warning("Xabar yuborilmadi (%s: %s)", type(e).__name__, e)
+            await event.answer("❌ Yuborilmadi", alert=True)
+            return
+        _pending_sends.pop(token, None)
+        await event.answer("✅ Yuborildi")
+        await event.edit(f"✅ <b>Yuborildi</b> → {_who(name, username, uid)}\n\n<i>{html.escape(item['text'])}</i>",
+                         parse_mode="html", buttons=None)
+
+    @_on(events.NewMessage(pattern=r"^/javobsiz$", func=is_owner))
+    async def _unanswered_cmd(event):
+        import unanswered
+        status = await event.respond("🔁 Chatlarni ko'rib chiqyapman...")
+        try:
+            text = unanswered.build(await unanswered.collect(ctx.user))
+        except Exception as e:
+            log.warning("Javobsizlar ro'yxati tuzilmadi (%s: %s)", type(e).__name__, e)
+            text = "❌ Ro'yxatni tuzib bo'lmadi. Birozdan keyin qayta urinib ko'ring."
+        await status.edit(text, parse_mode="html", link_preview=False)
 
     @_on(events.NewMessage(pattern=r"^/(brifing|briefing)$", func=is_owner))
     async def _briefing_cmd(event):

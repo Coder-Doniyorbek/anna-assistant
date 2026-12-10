@@ -179,6 +179,18 @@ PROMISES_ENABLED = _bool("PROMISES_ENABLED", True)
 # Avtojavob shuncha soatdan ko'p o'chiq tursa — egasiga eslatiladi (har shuncha soatda). 0 — eslatmaydi
 MODE_OFF_REMIND_HOURS = _float("MODE_OFF_REMIND_HOURS", 3)
 
+# --- 📅 Uchrashuv belgilash: Anna kalendardan bo'sh vaqtlarni taklif qiladi, egasi tasdiqlaydi ---
+MEETINGS_ENABLED = _bool("MEETINGS_ENABLED", True)
+MEETING_HOURS = _str("MEETING_HOURS", "10:00-19:00")          # uchrashuv taklif qilinadigan soatlar
+MEETING_MINUTES = _int("MEETING_MINUTES", 60)                 # bitta uchrashuv davomiyligi
+MEETING_DAYS_OFF = {int(x) for x in _str("MEETING_DAYS_OFF", "7").replace(" ", "").split(",") if x.isdigit()}
+MEETING_REMIND_MINUTES = _int("MEETING_REMIND_MINUTES", 30)   # tasdiqlangan uchrashuvdan oldin eslatma
+
+# --- 🔁 Javobsiz qolganlar: kechqurun kimga javob berilmagani ro'yxati ---
+UNANSWERED_ENABLED = _bool("UNANSWERED_ENABLED", True)
+UNANSWERED_TIME = _str("UNANSWERED_TIME", "20:00")
+UNANSWERED_MIN_MINUTES = _int("UNANSWERED_MIN_MINUTES", 60)   # shundan kam kutgan xabar hali «javobsiz» emas
+
 # --- 📱 Telegram Mini App (webapp.py): server manzili + /app, masalan https://anna.example.uz/app ---
 WEBAPP_URL = _str("WEBAPP_URL")
 

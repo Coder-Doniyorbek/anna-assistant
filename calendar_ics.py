@@ -143,3 +143,19 @@ async def events_on(day: date) -> list[Event] | None:
     except Exception as e:
         log.warning("Brifing uchun kalendar o'qilmadi (%s)", type(e).__name__)
         return None
+
+
+async def events_days(first: date, days: int) -> dict[date, list[Event]] | None:
+    """Bir necha kunlik tadbirlar (kalendar bir marta yuklanadi). Sozlanmagan/o'qilmasa — None."""
+    if not config.CALENDAR_ICS_URL:
+        return None
+    try:
+        raw = await asyncio.to_thread(_fetch_sync)
+        out = {}
+        for i in range(days):
+            d = first + timedelta(days=i)
+            out[d] = await asyncio.to_thread(_parse_events, raw, d)
+        return out
+    except Exception as e:
+        log.warning("Kalendar o'qilmadi (%s)", type(e).__name__)
+        return None

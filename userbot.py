@@ -7,6 +7,7 @@ import random
 import re
 import time
 from collections import defaultdict, deque
+from datetime import datetime
 
 import openai
 from telethon import TelegramClient, errors, events
@@ -14,7 +15,9 @@ from telethon.tl.types import User
 
 import ai
 import availability
+import config
 import control_bot
+import meetings
 import promises
 import runtime
 import saver
@@ -561,13 +564,21 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
 
             history = await storage.get_history(chat_id)
             context = f"{status.ai_context}\nSuhbatdosh turi: {kind}."
+            meeting_on = False
+            if config.MEETINGS_ENABLED and slot == 1 and kind != "notanish":
+                recent = [h["content"] for h in history[-4:] if h["role"] == "user"]
+                if meetings.looks_like_meeting(recent):
+                    meeting_on = True
+                    now_t = datetime.now(meetings.tz())
+                    context += meetings.context(await meetings.slots(now_t), now_t)
             waiting = _take_pending(chat_id, getattr(msg, "id", None))
             if REPLY_QUOTE and len(waiting) > 1:
                 context += "\nJavob kutayotgan xabarlar (reply_to uchun raqamlar):\n" + "\n".join(
                     f"{n}) {text[:200]}" for n, (_, text) in enumerate(waiting, 1))
             already = any(h["role"] == "assistant" for h in history)
             fallback = {"reply": None if already else FALLBACK_TEXT,
-                        "summary": "", "urgent": False, "call_owner": False, "spam": False, "tokens": 0}
+                        "summary": "", "urgent": False, "call_owner": False, "spam": False, "tokens": 0,
+                        "meeting": ""}
             ok, reason = await usage.check(chat_id)
             if not ok:
                 log.warning("AI ishlatilmadi (%s) — shablon javob", reason)
@@ -601,6 +612,13 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
                     await _send_quoted(user.send_message, target, chat_id, reply)
                 _sent_times[chat_id].append(time.time())
                 await storage.add_history(chat_id, "assistant", reply)
+
+            # 📅 Suhbatdosh uchrashuv vaqtini tanladi -> egasiga tasdiq kartasi
+            when = meetings.parse_meeting(result.get("meeting"), datetime.now(meetings.tz())) if meeting_on else None
+            if when is not None:
+                log.info("%s (%s) uchrashuv so'radi: %s", name, chat_id, when)
+                await control_bot.send_meeting(chat_id, name, username, when, result["summary"], slot=slot)
+                return
 
             # Suhbatdosh egasini chaqirishni so'radi -> alohida, shoshilinch ogohlantirish
             calling = result["call_owner"] and _call_allowed(chat_id)
@@ -670,3 +688,10 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
             except Exception:
                 log.exception("2-akkaunt kanal posti botga uzatilmadi")
 
+
+
+async def send_as_anna(client, chat_id: int, text: str) -> None:
+    """Anna nomidan (egasining akkauntidan) xabar: «egasi o'zi yozdi» deb hisoblanmaydi, tarixga Anna javobi bo'lib yoziladi."""
+    _ai_texts[chat_id].add(text)
+    await client.send_message(chat_id, text)
+    await storage.add_history(chat_id, "assistant", text)
