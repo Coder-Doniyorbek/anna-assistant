@@ -18,9 +18,11 @@ import availability
 import config
 import control_bot
 import meetings
+import people
 import promises
 import runtime
 import saver
+import scam
 import storage
 import usage
 from config import (FALLBACK_TEXT, MAX_MEDIA_MB, MAX_REPLIES_PER_MINUTE, OWNER_TAKEOVER_MINUTES,
@@ -265,6 +267,26 @@ def _call_allowed(chat_id: int) -> bool:
     return True
 
 
+_scam_alerted: dict[int, float] = {}
+SCAM_ALERT_COOLDOWN = 60 * 60   # bitta chat bo'yicha ogohlantirish soatiga bir marta
+
+
+async def _scam_alert(chat_id: int, name: str, username: str | None, reason: str, text: str, slot: int = 1) -> None:
+    """🛡 Egasiga: shu odamdan kelgan xabar firibgarlikka o'xshaydi (alert — oddiy matn)."""
+    now = time.time()
+    if now - _scam_alerted.get(chat_id, 0) < SCAM_ALERT_COOLDOWN:
+        return
+    _scam_alerted[chat_id] = now
+    who = f"{name}" + (f" (@{username})" if username else "") + f" · {chat_id}"
+    acc = f" ({slot}-akkaunt)" if slot != 1 else ""
+    snippet = " ".join(text.split())[:300]
+    await control_bot.alert(
+        f"🛡 Ehtiyot bo'ling — firibgarlikka o'xshaydi{acc}\n👤 {who}\n"
+        f"⚠️ {reason}\n\n💬 «{snippet}»\n\n"
+        "Hech qanday kod, parol yoki karta ma'lumotini bermang. Tanishingiz bo'lsa — akkaunti o'g'irlangan "
+        "bo'lishi mumkin, unga boshqa yo'l bilan (telefon) bog'laning. Anna unga hech qanday ma'lumot bermaydi.")
+
+
 _last_missed: dict[int, float] = {}
 
 
@@ -346,6 +368,8 @@ async def handle_missed_call(user: TelegramClient, chat_id: int, video: bool, sl
     async with _locks[chat_id]:
         history = await storage.get_history(chat_id)
         context = f"{status.ai_context}\nSuhbatdosh turi: {kind}.{_missed_call_hint(video)}"
+        if config.PEOPLE_MEMORY:
+            context += people.context(await people.facts(sender.id))
         result = None
         ok, reason = await usage.check(chat_id)
         if ok:
@@ -590,6 +614,17 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
         _pending[chat_id].append((getattr(msg, "id", None), content, time.time()))
         await _stat(chat_id=chat_id, messages=1)
 
+        # 🛡 Aniq firibgarlik belgisi — Anna javob beradimi-yo'qmi, egasi baribir ogohlantiriladi
+        scam_reason = scam.check(content) if config.SCAM_GUARD else None
+        if scam_reason:
+            log.info("%s (%s) xabarida firibgarlik belgisi: %s", name, chat_id, scam_reason)
+            await _stat(scam=1)
+            # «yutdingiz»/qisqa havola notanishdan — oddiy spam, egasini bezovta qilmaymiz;
+            # tanishdan kelsa — akkaunti o'g'irlangan bo'lishi mumkin, ogohlantiramiz
+            known = bool(sender.contact) or bool(await storage.get_tag(sender.id))
+            if known or scam.is_severe(scam_reason):
+                await _scam_alert(chat_id, name, username, scam_reason, content, slot)
+
         replied_media_id = None
         if getattr(msg, "is_reply", False):
             try:
@@ -669,6 +704,11 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
 
             history = await storage.get_history(chat_id)
             context = f"{status.ai_context}\nSuhbatdosh turi: {kind}."
+            if config.PEOPLE_MEMORY:
+                context += people.context(await people.facts(sender.id))
+            if scam_reason:
+                context += (f"\n⚠️ Bu xabarda firibgarlik belgisi bor: {scam_reason}. Diqqat bilan tekshir; "
+                            "rostdan shunday bo'lsa \"scam\": true.")
             meeting_on = False
             if config.MEETINGS_ENABLED and slot == 1 and kind != "notanish":
                 recent = [h["content"] for h in history[-4:] if h["role"] == "user"]
@@ -681,9 +721,9 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
                 context += "\nJavob kutayotgan xabarlar (reply_to uchun raqamlar):\n" + "\n".join(
                     f"{n}) {text[:200]}" for n, (_, text) in enumerate(waiting, 1))
             already = any(h["role"] == "assistant" for h in history)
-            fallback = {"reply": None if already else FALLBACK_TEXT,
+            fallback = {"reply": None if already or scam_reason else FALLBACK_TEXT,
                         "summary": "", "urgent": False, "call_owner": False, "spam": False, "tokens": 0,
-                        "meeting": ""}
+                        "meeting": "", "scam": bool(scam_reason), "facts": []}
             ok, reason = await usage.check(chat_id)
             if not ok:
                 log.warning("AI ishlatilmadi (%s) — shablon javob", reason)
@@ -699,6 +739,21 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
                 except Exception as e:
                     await _report_ai_error(e)
                     result = fallback
+
+            # 🛡 Firibgarlik: Anna javob bermaydi, egasi ogohlantiriladi
+            if config.SCAM_GUARD and result.get("scam"):
+                log.info("%s (%s) — firibgarlik urinishi, javob berilmadi", name, chat_id)
+                if not scam_reason:
+                    await _stat(scam=1)
+                    await _scam_alert(chat_id, name, username, result.get("summary") or "AI firibgarlik deb topdi",
+                                      content, slot)
+                return
+
+            if config.PEOPLE_MEMORY and result.get("facts"):
+                try:
+                    await people.add_facts(sender.id, name, username, result["facts"])
+                except Exception:
+                    log.warning("%s haqidagi faktlar saqlanmadi", chat_id)
 
             # Notanishdan kelgan aniq spam: javob ham, bildirishnoma ham yo'q (2-akkauntda bildirishnoma doim keladi)
             if result["spam"] and kind == "notanish" and slot == 1:

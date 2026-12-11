@@ -85,6 +85,10 @@ def env(fake_storage, fast_sleep, monkeypatch):
         monkeypatch.setattr(userbot, name, value)
     monkeypatch.setattr(availability, "_last_active_mem", 0.0)
     monkeypatch.setattr(usage, "_alerted", set())
+    import memdb
+    import storage
+    monkeypatch.setattr(storage, "_db", memdb.Database())       # people.py (🧠 xotira) uchun toza baza
+    monkeypatch.setattr(userbot, "_scam_alerted", {})
 
     bot_msgs = []
 
@@ -446,3 +450,52 @@ def test_missed_call_reply_can_be_disabled(env, monkeypatch):
     monkeypatch.setattr(userbot.config, "MISSED_CALL_REPLY", False)
     _call(env, _call_update(909))
     assert env.user.sent == [] and env.bot == []
+
+
+# ---------- 🛡 firibgarlik va 🧠 xotira (kotiba oqimida) ----------
+def test_scam_pattern_alerts_owner_and_hints_ai(env):
+    env.incoming(Ev(950, "Salom, sizga SMS kod keldi, shuni ayting iltimos"))
+    alerts = [m[1] for m in env.bot if m[0] == "alert"]
+    assert len(alerts) == 1 and "firibgarlik" in alerts[0] and "SMS" in alerts[0]
+    assert "firibgarlik belgisi" in env.ai_calls[0]
+    assert env.storage.d_stats["scam"] == 1
+
+
+def test_ai_scam_flag_blocks_reply(env):
+    env.state["result"] = env.make(scam=True, summary="Kartaga pul so'rayapti")
+    env.incoming(Ev(951, "Tezda kartamga 500 ming tashlab tur, keyin qaytaraman", contact=True))
+    assert env.user.sent == []
+    alerts = [m[1] for m in env.bot if m[0] == "alert"]
+    assert len(alerts) == 1 and "Kartaga pul" in alerts[0]
+    assert not [m for m in env.bot if m[0] == "notify"]
+
+
+def test_scam_alert_not_repeated_within_hour(env):
+    env.incoming(Ev(952, "SMS kod keldimi? ayting"))
+    env.incoming(Ev(952, "tasdiqlash kodi kerak edi"))
+    assert len([m for m in env.bot if m[0] == "alert"]) == 1
+
+
+def test_programmer_code_talk_is_not_scam(env):
+    env.incoming(Ev(953, "kodni tashlab ber, ko'rib chiqaman"))
+    assert not [m for m in env.bot if m[0] == "alert"]
+    assert env.user.sent
+
+
+def test_facts_remembered_and_given_back_to_ai(env):
+    import people
+    env.state["result"] = env.make(facts=["Samarqanddan", "Ukasi IT kompaniyaga ishga kirmoqchi"])
+    env.incoming(Ev(954, "Ukam ishga kirmoqchi edi"))
+    assert run(people.facts(954)) == ["Samarqanddan", "Ukasi IT kompaniyaga ishga kirmoqchi"]
+    env.state["result"] = env.make(facts=["samarqanddan."])          # takror — qo'shilmaydi
+    env.incoming(Ev(954, "yana savol"))
+    assert len(run(people.facts(954))) == 2
+    assert "Ukasi IT kompaniyaga" in env.ai_calls[-1]
+
+
+def test_memory_can_be_disabled(env, monkeypatch):
+    import people
+    monkeypatch.setattr(userbot.config, "PEOPLE_MEMORY", False)
+    env.state["result"] = env.make(facts=["Samarqanddan"])
+    env.incoming(Ev(955, "salom"))
+    assert run(people.facts(955)) == []

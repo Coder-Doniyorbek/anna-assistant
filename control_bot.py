@@ -75,6 +75,9 @@ HELP = (
     "/budilnik — ro'yxat; bekor qilish: «budilniklarni o'chir»\n"
     "/brifing — ertalabki brifing: ob-havo, bugungi rejalar, eslatmalar (har kuni ertalab o'zi ham keladi)\n"
     "/javobsiz — bugun kimga javob berilmagani (har kuni kechqurun o'zi ham keladi)\n"
+    "/kim &lt;ism&gt; — Anna shu odam haqida yozishmalardan nimani eslab qolgan (<code>/kim Ali unut</code> — o'chirish)\n"
+    "/tugilgan — yaqin tug'ilgan kunlar; har kuni ertalab bugungilar uchun tayyor tabrik keladi\n"
+    "🛡 Firibgarlikka o'xshash xabar (SMS kod, karta, «pul tushdi — havolaga kiring») kelsa — ogohlantiraman\n"
     "🤝 Chatda «ertaga yuboraman» kabi va'da bersangiz — Anna o'zi eslatma qo'yadi\n\n"
     "<b>🔎 Chatlardan qidirish</b>\n"
     "Botga oddiy yozing yoki ayting — istalgan narsani topadi: «Ali menga tashlagan usernameni top», "
@@ -408,6 +411,27 @@ async def send_meeting(chat_id: int, name: str, username: str | None, when, summ
         [Button.inline("✅ Tasdiqlash", f"mt:ok:{data}".encode()),
          Button.inline("❌ Rad etish", f"mt:no:{data}".encode())],
         [Button.inline("✍️ O'zim javob beraman", f"mt:me:{data}".encode())]])
+
+
+# 🎂 tug'ilgan kun kartalari: token -> {"p": Person, "d": date, "text": str, "variant": int}
+_pending_birthdays: dict[str, dict] = {}
+
+
+def _birthday_buttons(token: str):
+    return [[Button.inline("🎉 Yuborish", f"bd:ok:{token}".encode()),
+             Button.inline("🔄 Boshqa matn", f"bd:new:{token}".encode())],
+            [Button.inline("❌ Kerak emas", f"bd:no:{token}".encode())]]
+
+
+async def send_birthday(p, d, text: str) -> None:
+    """🎂 Bugun tug'ilgan kun — egasiga tayyor tabrik va tugmalar."""
+    import birthdays
+    import secrets as _secrets
+
+    token = _secrets.token_hex(4)
+    _pending_birthdays[token] = {"p": p, "d": d, "text": text, "variant": 0}
+    await ctx.bot.send_message(ctx.owner_id, birthdays.card_text(p, d, text), parse_mode="html",
+                               buttons=_birthday_buttons(token))
 
 
 async def send_mode_notice(text: str, slot: int = 1, offer_auto: bool = False, silent: bool = False) -> None:
@@ -1819,6 +1843,8 @@ BOT_COMMANDS = [
     ("status", "📊 Holat va boshqaruv paneli"),
     ("auto", "🤖 Aqlli rejim — faqat band bo'lganda javob"),
     ("javobsiz", "🔁 Javobsiz qolganlar"),
+    ("kim", "🧠 Odam haqida Anna nima biladi"),
+    ("tugilgan", "🎂 Yaqin tug'ilgan kunlar"),
     ("on", "🟢 Kotiba doim javob beradi"),
     ("off", "⚪️ Avtojavobni o'chirish"),
     ("report", "📈 Bugungi hisobot"),
@@ -3824,6 +3850,81 @@ def setup(bot: TelegramClient, user: TelegramClient, owner_id: int) -> None:
         await event.answer("✅ Yuborildi")
         await event.edit(f"✅ <b>Yuborildi</b> → {_who(name, username, uid)}\n\n<i>{html.escape(item['text'])}</i>",
                          parse_mode="html", buttons=None)
+
+    @_on(events.CallbackQuery(pattern=rb"^bd:(ok|new|no):", func=is_owner))
+    async def _birthday_cb(event):
+        import birthdays
+        _, choice, token = event.data.decode().split(":")
+        item = _pending_birthdays.get(token)
+        if item is None:
+            await event.answer("Bu karta eskirgan (dastur qayta ishga tushgan)", alert=True)
+            await event.edit(buttons=None)
+            return
+        p, d = item["p"], item["d"]
+        if choice == "no":
+            _pending_birthdays.pop(token, None)
+            await event.answer("Mayli")
+            await event.edit(birthdays.card_text(p, d, item["text"]) + "\n\n❌ <i>Yuborilmadi</i>",
+                             parse_mode="html", buttons=None)
+            return
+        if choice == "new":
+            await event.answer("✍️ Yangi matn yozyapman...")
+            item["variant"] += 1
+            item["text"] = await birthdays.greeting(p, d, item["variant"])
+            await event.edit(birthdays.card_text(p, d, item["text"]), parse_mode="html",
+                             buttons=_birthday_buttons(token))
+            return
+        try:
+            await ctx.user.send_message(p.user_id, item["text"])
+        except Exception as e:
+            log.warning("Tabrik yuborilmadi (%s: %s)", type(e).__name__, e)
+            await event.answer("❌ Yuborilmadi", alert=True)
+            return
+        _pending_birthdays.pop(token, None)
+        await event.answer("🎉 Yuborildi")
+        await event.edit(birthdays.card_text(p, d, item["text"]) + "\n\n✅ <b>Tabrik yuborildi</b>",
+                         parse_mode="html", buttons=None)
+
+    @_on(events.NewMessage(pattern=r"^/(tugilgan|birthdays)$", func=is_owner))
+    async def _birthdays_cmd(event):
+        import birthdays
+        import schedule as _schedule
+        try:
+            d = _schedule.now().date()
+            text = birthdays.upcoming_text(birthdays.upcoming(await birthdays.fetch(ctx.user), d), d)
+        except Exception as e:
+            log.warning("Tug'ilgan kunlar olinmadi (%s: %s)", type(e).__name__, e)
+            text = "❌ Tug'ilgan kunlarni olib bo'lmadi. Birozdan keyin qayta urinib ko'ring."
+        await event.respond(text, parse_mode="html")
+
+    @_on(events.NewMessage(pattern=r"(?s)^/kim(?:@\w+)?(?:\s+(.*))?$", func=is_owner))
+    async def _people_cmd(event):
+        import people
+        arg = (event.pattern_match.group(1) or "").strip()
+        if not arg:
+            await event.respond("🧠 Anna yozishmalardan odamlar haqida muhim narsalarni eslab qoladi.\n\n"
+                                "<code>/kim Sardor</code> — u haqida nima ma'lum\n"
+                                "<code>/kim Sardor unut</code> — u haqidagi xotirani o'chirish",
+                                parse_mode="html")
+            return
+        forget = False
+        if arg.lower().endswith((" unut", " o'chir")):
+            forget, arg = True, arg.rsplit(" ", 1)[0].strip()
+        hits = await people.find(arg)
+        if not hits:
+            await event.respond(f"🤷 «{html.escape(arg)}» haqida hali hech narsa eslab qolinmagan.",
+                                parse_mode="html")
+            return
+        if forget:
+            done = await people.forget(hits[0]["_id"])
+            name = html.escape(hits[0].get("name") or str(hits[0]["_id"]))
+            await event.respond(f"🗑 {name} haqidagi xotira o'chirildi." if done else "Xotira allaqachon bo'sh.",
+                                parse_mode="html")
+            return
+        text = "\n\n".join(people.card(h) for h in hits[:3])
+        if len(hits) > 3:
+            text += f"\n\n…yana {len(hits) - 3} ta mos odam bor — aniqroq yozing."
+        await send_long(event.respond, text, parse_mode="html")
 
     @_on(events.NewMessage(pattern=r"^/javobsiz$", func=is_owner))
     async def _unanswered_cmd(event):

@@ -191,6 +191,12 @@ UNANSWERED_ENABLED = _bool("UNANSWERED_ENABLED", True)
 UNANSWERED_TIME = _str("UNANSWERED_TIME", "20:00")
 UNANSWERED_MIN_MINUTES = _int("UNANSWERED_MIN_MINUTES", 60)   # shundan kam kutgan xabar hali «javobsiz» emas
 
+# --- 🛡 Firibgarlikdan himoya, 🧠 odamlar haqida xotira, 🎂 tug'ilgan kunlar ---
+SCAM_GUARD = _bool("SCAM_GUARD", True)              # shubhali xabar -> egasiga ogohlantirish, Anna javob bermaydi
+PEOPLE_MEMORY = _bool("PEOPLE_MEMORY", True)        # suhbatdoshlar haqidagi faktlarni eslab qolish (/kim)
+BIRTHDAYS_ENABLED = _bool("BIRTHDAYS_ENABLED", True)
+BIRTHDAY_TIME = _str("BIRTHDAY_TIME", "09:00")      # shu vaqtda bugungi tug'ilgan kunlar + tayyor tabrik
+
 # --- 📱 Telegram Mini App (webapp.py): server manzili + /app, masalan https://anna.example.uz/app ---
 WEBAPP_URL = _str("WEBAPP_URL")
 

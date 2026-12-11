@@ -9,6 +9,7 @@ import ai
 import archive
 import assistant
 import backup
+import birthdays
 import channels
 import cold
 import config
@@ -328,6 +329,8 @@ async def _run(startup_hb: asyncio.Task | None = None) -> None:
                                                                           control_bot.main_client)))
     modewatch.setup(control_bot.send_mode_notice)
     background.append(supervise("Rejim nazorati", modewatch.run(control_bot.send_mode_notice)))
+    if config.BIRTHDAYS_ENABLED:
+        background.append(supervise("Tug'ilgan kunlar", birthdays.run(user, control_bot.send_birthday)))
     if config.BRIEFING_ENABLED:
         background.append(supervise("Ertalabki brifing", briefing.run(control_bot.send_html, control_bot.send_voice,
                                                                      control_bot.owner_id)))

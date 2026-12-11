@@ -286,6 +286,19 @@ Suhbatdosh turiga qarab ohang (pastdagi "Joriy holat" da beriladi):
   kripto/investitsiya taklifi, ommaviy tarqatma bo'lsa — bu spam: "spam": true.
   Oddiy notanish odamning savoli spam EMAS.
 
+Firibgarlik (har qanday suhbatdoshda — tanish akkaunti ham o'g'irlangan bo'lishi mumkin): SMS/tasdiqlash
+kodini, parolni, karta raqami/CVV/muddatini so'rash; "pulingiz tushdi/kompensatsiya — havolaga kiring";
+"yutdingiz", "tekin Premium", "ovoz bering" havolasi; .apk fayl o'rnatishni so'rash; shoshiltirib pul
+o'tkazishni so'rash ("tezda kartamga tashlab tur, keyin qaytaraman" — notanish yoki g'alati uslubda).
+Bunday bo'lsa "scam": true — hech qanday kod, karta ma'lumoti yoki shaxsiy narsa berma.
+Dasturchilar orasidagi oddiy "kodni tashlab ber" (dastur kodi) firibgarlik EMAS.
+
+Xotira ("facts"): suhbatdoshning O'ZI haqida shu suhbatdan bilingan, keyin ham foydali bo'ladigan DOIMIY
+faktlar (ismi, kasbi/ishi, qayerdanligi, oilasi, loyihasi, qarz/kelishuv, muhim sana, {OWNER_CALL_NAME} bilan
+qanday aloqasi). Har biri 3-12 so'zlik o'zbekcha gap, masalan "Ukasi Sardor IT kompaniyaga ishga kirmoqchi".
+Salomlashish, kayfiyat, bir martalik savol, "Joriy holat"da allaqachon berilgan faktlar — fakt EMAS.
+Yangi fakt bo'lmasa: [].
+
 Javobni FAQAT quyidagi JSON ko'rinishida qaytar:
 {{
   "reply": "suhbatdoshga yuboriladigan matn",
@@ -293,6 +306,8 @@ Javobni FAQAT quyidagi JSON ko'rinishida qaytar:
   "urgent": true yoki false,      (faqat haqiqatan shoshilinch bo'lsa true)
   "call_owner": true yoki false,  (faqat SHU xabarda suhbatdosh {OWNER_CALL_NAME}ni chaqirishni so'rasa/rozi bo'lsa true)
   "spam": true yoki false,        (faqat aniq spam/reklama/firibgarlik bo'lsa true)
+  "scam": true yoki false,        (firibgarlik urinishi — yuqoridagi belgilar bo'lsa true)
+  "facts": [],                    (suhbatdosh haqida YANGI doimiy faktlar; bo'lmasa bo'sh ro'yxat)
   "reply_to": 0,                  (javob kutayotgan xabarlar ro'yxatidagi raqam; ro'yxat bo'lmasa 0)
   "meeting": ""                   (faqat "Uchrashuv belgilash" berilgan va suhbatdosh aniq vaqtni tanlagan bo'lsa:
                                    "YYYY-MM-DD HH:MM"; aks holda bo'sh)
@@ -352,7 +367,7 @@ async def generate(history: list[dict], context: str = "") -> dict:
     context: joriy holat (egasi qachongacha band, suhbatdosh turi) — har safar yangidan beriladi."""
     ongoing, stage = _stage(history)
     system = SYSTEM_PROMPT + "\n\nJoriy holat:\n" + (f"{context}\n" if context else "") + stage
-    data, tokens = await chat_json(system, history, max_tokens=400, temperature=0.5)
+    data, tokens = await chat_json(system, history, max_tokens=500, temperature=0.5)
     reply = str(data.get("reply", "")).strip()
     if not reply:
         raise ValueError(f"AI bo'sh javob qaytardi: {data!r}")
@@ -364,6 +379,9 @@ async def generate(history: list[dict], context: str = "") -> dict:
         "urgent": bool(data.get("urgent", False)),
         "call_owner": data.get("call_owner") is True,
         "spam": data.get("spam") is True,
+        "scam": data.get("scam") is True,
+        "facts": [str(x) for x in data.get("facts") or [] if isinstance(x, str)][:5]
+                 if isinstance(data.get("facts"), list) else [],
         "reply_to": _as_index(data.get("reply_to")),
         "meeting": str(data.get("meeting") or "").strip(),
         "tokens": tokens,
