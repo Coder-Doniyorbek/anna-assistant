@@ -11,8 +11,7 @@ from datetime import datetime
 
 import openai
 from telethon import TelegramClient, errors, events
-from telethon.tl.types import (MessageActionPhoneCall, MessageService, PeerUser, PhoneCallDiscardReasonBusy,
-                               PhoneCallDiscardReasonMissed, UpdateNewMessage, User)
+from telethon.tl.types import MessageActionPhoneCall, MessageService, PeerUser, UpdateNewMessage, User
 
 import ai
 import availability
@@ -286,8 +285,10 @@ def missed_call_info(update) -> tuple[int, bool] | None:
     action = msg.action
     if not isinstance(action, MessageActionPhoneCall) or not isinstance(msg.peer_id, PeerUser):
         return None
-    if not isinstance(action.reason, (PhoneCallDiscardReasonMissed, PhoneCallDiscardReasonBusy)):
-        return None   # ko'tarilgan (hangup) yoki uzilgan qo'ng'iroq — javob kerak emas
+    if action.duration:
+        return None   # ko'tarilgan va gaplashilgan qo'ng'iroq — javob kerak emas
+    # Davomiyligi yo'q = ko'tarilmagan: o'tkazib yuborilgan (missed), band (busy) yoki rad etilgan —
+    # Telegram ilovalari rad etishni ko'pincha «hangup» deb yuboradi
     return msg.peer_id.user_id, bool(action.video)
 
 
@@ -303,7 +304,9 @@ async def handle_missed_call(user: TelegramClient, chat_id: int, video: bool, sl
     """📞 Egasi ko'tarmagan qo'ng'iroq: Anna qo'ng'iroq qilgan odamga ovozli xabar yuboradi (bo'lmasa matn),
     egasiga bildirishnoma keladi. Odam ovozli xabar bilan javob bersa — odatdagi oqim (matnga o'girish +
     ovozli javob) suhbatni davom ettiradi."""
+    log.info("📞 %s dan javobsiz qo'ng'iroq%s", chat_id, " (video)" if video else "")
     if not config.MISSED_CALL_REPLY:
+        log.info("Javobsiz qo'ng'iroqqa javob o'chiq (MISSED_CALL_REPLY=false)")
         return
     try:
         sender = await user.get_entity(chat_id)
@@ -313,6 +316,7 @@ async def handle_missed_call(user: TelegramClient, chat_id: int, video: bool, sl
     if not isinstance(sender, User) or sender.bot or sender.id == TELEGRAM_SERVICE_ID:
         return
     if await storage.is_ignored(sender.id):
+        log.info("%s e'tiborsizlar ro'yxatida — qo'ng'iroqqa javob berilmadi", chat_id)
         return
     name, username = _display_name(sender), sender.username
     what = "📹 Video qo'ng'iroq" if video else "📞 Qo'ng'iroq"
@@ -325,8 +329,9 @@ async def handle_missed_call(user: TelegramClient, chat_id: int, video: bool, sl
         await control_bot.notify(chat_id, f"👨‍👩‍👧 {name}", username, note, "", False, None, slot=slot)
         return
     kind = tag or ("tanish" if sender.contact else "notanish")
-    if await storage.is_muted(chat_id):
-        return   # egasi shu odam bilan o'zi yozishyapti
+    if await storage.is_muted(chat_id):   # egasi shu odam bilan o'zi yozishyapti
+        log.info("%s qo'ng'irog'iga javob berilmadi: siz shu chatga yaqinda o'zingiz yozgansiz (AI jim)", chat_id)
+        return
     status = await availability.get_status()
     if not status.reply:
         log.info("%s qo'ng'irog'iga javob berilmadi: %s", chat_id, status.reason)
@@ -782,6 +787,11 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
         # Qo'ng'iroq — xizmat xabari (MessageService): events.NewMessage uni ko'rmaydi
         info = missed_call_info(update)
         if info is None:
+            action = getattr(getattr(update, "message", None), "action", None)
+            if isinstance(action, MessageActionPhoneCall):
+                out = getattr(update.message, "out", None)
+                log.info("📞 Qo'ng'iroq (%s, %s) — javob kerak emas",
+                         "chiquvchi" if out else "kiruvchi", type(action.reason).__name__ if action.reason else "-")
             return
         try:
             await handle_missed_call(user, info[0], info[1], slot=slot)

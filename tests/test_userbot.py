@@ -362,12 +362,12 @@ def test_reply_falls_back_to_plain_message_when_original_deleted(env, monkeypatc
 
 
 # ---------- 📞 javobsiz qo'ng'iroq ----------
-def _call_update(chat, reason="missed", out=False, video=False):
+def _call_update(chat, reason="missed", out=False, video=False, duration=None):
     from datetime import datetime
     from telethon.tl import types as t
     reasons = {"missed": t.PhoneCallDiscardReasonMissed(), "busy": t.PhoneCallDiscardReasonBusy(),
                "hangup": t.PhoneCallDiscardReasonHangup()}
-    action = t.MessageActionPhoneCall(call_id=1, reason=reasons[reason], video=video)
+    action = t.MessageActionPhoneCall(call_id=1, reason=reasons[reason], video=video, duration=duration)
     msg = t.MessageService(id=1, peer_id=t.PeerUser(chat), date=datetime.now(), action=action, out=out)
     return t.UpdateNewMessage(message=msg, pts=1, pts_count=1)
 
@@ -396,9 +396,16 @@ def test_declined_and_video_call_also_answered(env, monkeypatch):
 
 
 def test_answered_or_outgoing_call_ignored(env):
-    _call(env, _call_update(902, reason="hangup"))
+    _call(env, _call_update(902, reason="hangup", duration=42))   # gaplashildi
     _call(env, _call_update(903, out=True))
     assert env.user.sent == [] and env.bot == [] and env.ai_calls == []
+
+
+def test_declined_call_reported_as_hangup_is_answered(env, monkeypatch):
+    # Telegram ilovasida «rad etish» — reason=hangup, lekin davomiyligi yo'q
+    monkeypatch.setattr(usage.config, "AI_CHAT_DAILY_LIMIT", 10)
+    _call(env, _call_update(910, reason="hangup"))
+    assert [s[0] for s in env.user.sent] == ["voice"]
 
 
 def test_repeat_calls_get_one_voice_message(env, monkeypatch):
