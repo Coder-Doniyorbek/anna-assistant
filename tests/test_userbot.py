@@ -68,6 +68,9 @@ class FakeUser:
         self.sent.append(("text", chat, text))
         await self.handlers["on_outgoing"](Ev(chat, text))       # Telegram o'z xabarimizni ham qaytaradi
 
+    async def get_entity(self, chat):
+        return User(id=chat, first_name="Test", contact=False, bot=False)
+
     async def send_file(self, chat, f, voice_note=False, reply_to=None):
         self.replies.append(reply_to)
         self.sent.append(("voice", chat, len(f.getvalue())))
@@ -78,7 +81,7 @@ class FakeUser:
 def env(fake_storage, fast_sleep, monkeypatch):
     for name, value in [("_seq", defaultdict(int)), ("_sent_times", defaultdict(deque)),
                         ("_ai_texts", defaultdict(set)), ("_pending", defaultdict(lambda: deque(maxlen=10))), ("_ai_voice_pending", defaultdict(int)),
-                        ("_last_call", {}), ("_ai_alerted", set()), ("_voice_alerts", {})]:
+                        ("_last_call", {}), ("_last_missed", {}), ("_ai_alerted", set()), ("_voice_alerts", {})]:
         monkeypatch.setattr(userbot, name, value)
     monkeypatch.setattr(availability, "_last_active_mem", 0.0)
     monkeypatch.setattr(usage, "_alerted", set())
@@ -356,3 +359,83 @@ def test_reply_falls_back_to_plain_message_when_original_deleted(env, monkeypatc
     monkeypatch.setattr(env.user, "send_message", send_message)
     env.incoming(Ev(1104, "salom"))
     assert env.user.sent == [("text", 1104, "Salom! Men Anna.")] and env.user.replies == [None]
+
+
+# ---------- 📞 javobsiz qo'ng'iroq ----------
+def _call_update(chat, reason="missed", out=False, video=False):
+    from datetime import datetime
+    from telethon.tl import types as t
+    reasons = {"missed": t.PhoneCallDiscardReasonMissed(), "busy": t.PhoneCallDiscardReasonBusy(),
+               "hangup": t.PhoneCallDiscardReasonHangup()}
+    action = t.MessageActionPhoneCall(call_id=1, reason=reasons[reason], video=video)
+    msg = t.MessageService(id=1, peer_id=t.PeerUser(chat), date=datetime.now(), action=action, out=out)
+    return t.UpdateNewMessage(message=msg, pts=1, pts_count=1)
+
+
+def _call(env, update):
+    run(env.user.handlers["on_missed_call"](update))
+
+
+def test_missed_call_gets_voice_message(env, monkeypatch):
+    monkeypatch.setattr(usage.config, "AI_CHAT_DAILY_LIMIT", 10)
+    _call(env, _call_update(900))
+    assert [s[0] for s in env.user.sent] == ["voice"]
+    assert 900 not in env.storage.d_muted                     # Anna ovozi «egasi yozdi» deb sanalmadi
+    assert ("notify", 900, "Test") in env.bot
+    assert "qo'ng'iroq qildi" in env.ai_calls[0] and "OVOZLI" in env.ai_calls[0]
+    hist = env.storage.d_history[900]
+    assert hist[0]["role"] == "user" and "ko'tarmadi" in hist[0]["content"]
+    assert hist[-1] == {"role": "assistant", "content": "Salom! Men Anna."}
+
+
+def test_declined_and_video_call_also_answered(env, monkeypatch):
+    monkeypatch.setattr(usage.config, "AI_CHAT_DAILY_LIMIT", 10)
+    _call(env, _call_update(901, reason="busy", video=True))
+    assert [s[0] for s in env.user.sent] == ["voice"]
+    assert "video qo'ng'iroq" in env.ai_calls[0]
+
+
+def test_answered_or_outgoing_call_ignored(env):
+    _call(env, _call_update(902, reason="hangup"))
+    _call(env, _call_update(903, out=True))
+    assert env.user.sent == [] and env.bot == [] and env.ai_calls == []
+
+
+def test_repeat_calls_get_one_voice_message(env, monkeypatch):
+    monkeypatch.setattr(usage.config, "AI_CHAT_DAILY_LIMIT", 10)
+    _call(env, _call_update(904))
+    _call(env, _call_update(904))
+    assert [s[0] for s in env.user.sent] == ["voice"]
+    assert [m for m in env.bot if m[0] == "notify"] == [("notify", 904, "Test")] * 2
+
+
+def test_missed_call_from_family_only_notifies(env):
+    env.storage.d_tags[905] = "oila"
+    _call(env, _call_update(905))
+    assert env.user.sent == [] and env.ai_calls == []
+    assert env.bot[0][0] == "notify" and "👨‍👩‍👧" in env.bot[0][2]
+
+
+def test_missed_call_owner_active_stays_silent(env):
+    env.storage.d_mode = "auto"
+    env.outgoing(Ev(-100123, "guruhga yozdim", private=False))  # egasi faol
+    _call(env, _call_update(906))
+    assert env.user.sent == [] and env.ai_calls == []
+
+
+def test_missed_call_voice_fails_sends_text(env, monkeypatch):
+    import voicelab
+    monkeypatch.setattr(usage.config, "AI_CHAT_DAILY_LIMIT", 10)
+
+    async def broken(text):
+        raise voicelab.VoiceLabError(402, "insufficient_credits")
+    monkeypatch.setattr(ai, "speak", broken)
+    _call(env, _call_update(907))
+    assert env.user.sent == [("text", 907, "Salom! Men Anna.")]
+    assert 907 not in env.storage.d_muted
+
+
+def test_missed_call_reply_can_be_disabled(env, monkeypatch):
+    monkeypatch.setattr(userbot.config, "MISSED_CALL_REPLY", False)
+    _call(env, _call_update(909))
+    assert env.user.sent == [] and env.bot == []

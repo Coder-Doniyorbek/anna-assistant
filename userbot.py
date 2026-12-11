@@ -11,7 +11,8 @@ from datetime import datetime
 
 import openai
 from telethon import TelegramClient, errors, events
-from telethon.tl.types import User
+from telethon.tl.types import (MessageActionPhoneCall, MessageService, PeerUser, PhoneCallDiscardReasonBusy,
+                               PhoneCallDiscardReasonMissed, UpdateNewMessage, User)
 
 import ai
 import availability
@@ -263,6 +264,105 @@ def _call_allowed(chat_id: int) -> bool:
         return False
     _last_call[chat_id] = now
     return True
+
+
+_last_missed: dict[int, float] = {}
+
+
+def _missed_allowed(chat_id: int) -> bool:
+    """Bitta odam ketma-ket qayta-qayta qo'ng'iroq qilsa — ovozli xabar faqat birinchisiga."""
+    now = time.time()
+    if now - _last_missed.get(chat_id, 0) < config.MISSED_CALL_COOLDOWN_MINUTES * 60:
+        return False
+    _last_missed[chat_id] = now
+    return True
+
+
+def missed_call_info(update) -> tuple[int, bool] | None:
+    """Shaxsiy chatdagi kiruvchi javobsiz (yoki rad etilgan) qo'ng'iroq -> (chat_id, video). Boshqasi -> None."""
+    msg = getattr(update, "message", None)
+    if not isinstance(update, UpdateNewMessage) or not isinstance(msg, MessageService) or msg.out:
+        return None
+    action = msg.action
+    if not isinstance(action, MessageActionPhoneCall) or not isinstance(msg.peer_id, PeerUser):
+        return None
+    if not isinstance(action.reason, (PhoneCallDiscardReasonMissed, PhoneCallDiscardReasonBusy)):
+        return None   # ko'tarilgan (hangup) yoki uzilgan qo'ng'iroq — javob kerak emas
+    return msg.peer_id.user_id, bool(action.video)
+
+
+def _missed_call_hint(video: bool) -> str:
+    what = "video qo'ng'iroq" if video else "qo'ng'iroq"
+    return (f"\nSuhbatdosh hozirgina {config.OWNER_CALL_NAME}ga {what} qildi, lekin u ko'tara olmadi. "
+            "Bu javob OVOZLI xabar bo'lib yuboriladi: 1-2 qisqa gap yoz — salom ber, "
+            f"{config.OWNER_CALL_NAME} hozir band ekanini ayt va nima masalada qo'ng'iroq qilganini ovozli "
+            "yoki yozma qoldirishni so'ra (\"men unga yetkazaman\"). Ro'yxat, havola va belgilar ishlatma.")
+
+
+async def handle_missed_call(user: TelegramClient, chat_id: int, video: bool, slot: int = 1) -> None:
+    """📞 Egasi ko'tarmagan qo'ng'iroq: Anna qo'ng'iroq qilgan odamga ovozli xabar yuboradi (bo'lmasa matn),
+    egasiga bildirishnoma keladi. Odam ovozli xabar bilan javob bersa — odatdagi oqim (matnga o'girish +
+    ovozli javob) suhbatni davom ettiradi."""
+    if not config.MISSED_CALL_REPLY:
+        return
+    try:
+        sender = await user.get_entity(chat_id)
+    except Exception:
+        log.warning("Qo'ng'iroq qilgan %s topilmadi", chat_id)
+        return
+    if not isinstance(sender, User) or sender.bot or sender.id == TELEGRAM_SERVICE_ID:
+        return
+    if await storage.is_ignored(sender.id):
+        return
+    name, username = _display_name(sender), sender.username
+    what = "📹 Video qo'ng'iroq" if video else "📞 Qo'ng'iroq"
+    content = f"[{what.split(' ', 1)[1].lower()} qildi — {config.OWNER_CALL_NAME} ko'tarmadi]"
+    await storage.add_history(chat_id, "user", content)
+    note = f"{what} qildi — ko'tarmadingiz"
+
+    tag = await storage.get_tag(sender.id)
+    if tag == "oila":
+        await control_bot.notify(chat_id, f"👨‍👩‍👧 {name}", username, note, "", False, None, slot=slot)
+        return
+    kind = tag or ("tanish" if sender.contact else "notanish")
+    if await storage.is_muted(chat_id):
+        return   # egasi shu odam bilan o'zi yozishyapti
+    status = await availability.get_status()
+    if not status.reply:
+        log.info("%s qo'ng'irog'iga javob berilmadi: %s", chat_id, status.reason)
+        if status.notify or slot != 1:
+            await control_bot.notify(chat_id, name, username, note, "", False, None, slot=slot)
+        return
+    if not _missed_allowed(chat_id):
+        log.info("%s yana qo'ng'iroq qildi — ovozli xabar yaqinda yuborilgan", chat_id)
+        await control_bot.notify(chat_id, name, username, note, "", False, None, slot=slot)
+        return
+
+    async with _locks[chat_id]:
+        history = await storage.get_history(chat_id)
+        context = f"{status.ai_context}\nSuhbatdosh turi: {kind}.{_missed_call_hint(video)}"
+        result = None
+        ok, reason = await usage.check(chat_id)
+        if ok:
+            try:
+                result = await ai.generate(history, context)
+                await usage.record(chat_id, "chat", result["tokens"])
+            except Exception as e:
+                await _report_ai_error(e)
+        else:
+            log.warning("AI ishlatilmadi (%s) — shablon javob", reason)
+        if result and result["spam"] and kind == "notanish" and slot == 1:
+            log.info("%s (%s) qo'ng'irog'i spam deb topildi — javob berilmadi", name, chat_id)
+            return
+        reply = (result or {}).get("reply") or FALLBACK_TEXT
+        if not await _send_voice(user, chat_id, reply):
+            _ai_texts[chat_id].add(reply)
+            await user.send_message(chat_id, reply)
+        _sent_times[chat_id].append(time.time())
+        await storage.add_history(chat_id, "assistant", reply)
+    log.info("%s (%s) qo'ng'irog'iga Anna javob berdi", name, chat_id)
+    await control_bot.notify(chat_id, name, username, note, (result or {}).get("summary", ""),
+                             bool((result or {}).get("urgent")), reply, slot=slot)
 
 
 def _rate_ok(chat_id: int) -> bool:
@@ -676,6 +776,17 @@ def setup(user: TelegramClient, me_id: int, slot: int = 1) -> None:
             task = asyncio.create_task(_check_promise(event, chat_id, text))
             _bg_tasks.add(task)
             task.add_done_callback(_bg_tasks.discard)
+
+    @_reg(events.Raw(UpdateNewMessage))
+    async def on_missed_call(update):
+        # Qo'ng'iroq — xizmat xabari (MessageService): events.NewMessage uni ko'rmaydi
+        info = missed_call_info(update)
+        if info is None:
+            return
+        try:
+            await handle_missed_call(user, info[0], info[1], slot=slot)
+        except Exception:
+            log.exception("Javobsiz qo'ng'iroqqa javob berilmadi")
 
     if slot != 1:
         import channels as _channels

@@ -209,6 +209,9 @@ HEALTH_CHECK_SECONDS = max(60, _int("HEALTH_CHECK_SECONDS", 300))
 
 # --- Ovozli javob ---
 VOICE_REPLY_ENABLED = _bool("VOICE_REPLY_ENABLED", True)  # ovozli xabarga ovoz bilan javob
+# 📞 Javobsiz qo'ng'iroq: egasi ko'tarmasa, Anna qo'ng'iroq qilgan odamga ovozli xabar yuboradi
+MISSED_CALL_REPLY = _bool("MISSED_CALL_REPLY", True)
+MISSED_CALL_COOLDOWN_MINUTES = _int("MISSED_CALL_COOLDOWN_MINUTES", 30)  # bitta odamga shuncha vaqtda bir marta
 # Ovozli javob faqat VoiceLab orqali (VOICELAB_API_KEY kerak); zaxira ovoz yo'q
 # VoiceLab ovozi: "Madina — Honey" (o'zbek, ayol, iliq va muloyim). Boshqalari (ayol):
 #   Nozima — Soft: voice_3602ec76-5393-43b6-9e0d-784328cb77ba, Kamola — Silk: voice_47260d60-5635-4fb0-904d-0f3c19c04ce6
